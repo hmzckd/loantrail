@@ -7,15 +7,39 @@ public sealed record ApplicationSnapshot(LoanState State, int Version);
 
 public sealed class LoanApplicationHandler(EventStore store)
 {
-    public async Task<ApplicationSnapshot> LoadAsync(Guid applicationId, CancellationToken ct)
+    public Task<ApplicationSnapshot> LoadAsync(Guid applicationId, CancellationToken ct) =>
+        LoadUntilAsync(applicationId, _ => true, ct);
+
+    public async Task<ApplicationSnapshot> LoadAtVersionAsync(Guid applicationId, int version, CancellationToken ct)
+    {
+        if (version < 1)
+        {
+            throw new InvalidInputException("INVALID_VERSION", "Versions start at 1.");
+        }
+
+        var snapshot = await LoadUntilAsync(applicationId, e => e.Version <= version, ct);
+        if (snapshot.Version < version)
+        {
+            throw new VersionNotFoundException(applicationId, version, snapshot.Version);
+        }
+
+        return snapshot;
+    }
+
+    public Task<ApplicationSnapshot> LoadAsOfAsync(Guid applicationId, DateTimeOffset asOf, CancellationToken ct) =>
+        LoadUntilAsync(applicationId, e => e.RecordedAt <= asOf, ct);
+
+    private async Task<ApplicationSnapshot> LoadUntilAsync(
+        Guid applicationId, Func<StoredEvent, bool> include, CancellationToken ct)
     {
         var history = await store.ReadStreamAsync(applicationId, ct);
-        if (history.Count == 0)
+        var shown = history.TakeWhile(include).ToList();
+        if (shown.Count == 0)
         {
             throw new ApplicationNotFoundException(applicationId);
         }
 
-        return new ApplicationSnapshot(LoanApplication.Fold(history.Select(e => (LoanEvent)e.Data)), history[^1].Version);
+        return new ApplicationSnapshot(LoanApplication.Fold(shown.Select(e => (LoanEvent)e.Data)), shown[^1].Version);
     }
 
     public Task<ApplicationSnapshot> HandleAsync(

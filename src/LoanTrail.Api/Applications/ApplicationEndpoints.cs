@@ -1,3 +1,4 @@
+using LoanTrail.Api.EventSourcing;
 using LoanTrail.Api.Http;
 using LoanTrail.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +22,7 @@ public static class ApplicationEndpoints
         applications.MapPost("/{id:guid}/approve", ApproveAsync);
         applications.MapPost("/{id:guid}/reject", RejectAsync);
         applications.MapGet("/{id:guid}", GetAsync);
+        applications.MapGet("/{id:guid}/history", GetHistoryAsync);
     }
 
     private static async Task<IResult> StartAsync(
@@ -74,11 +76,28 @@ public static class ApplicationEndpoints
             handler, context, ct);
 
     private static async Task<IResult> GetAsync(
-        Guid id, LoanApplicationHandler handler, HttpContext context, CancellationToken ct)
+        Guid id, int? atVersion, string? asOf, LoanApplicationHandler handler, HttpContext context, CancellationToken ct)
     {
-        var snapshot = await handler.LoadAsync(id, ct);
+        var snapshot = (atVersion, asOf) switch
+        {
+            (null, null) => await handler.LoadAsync(id, ct),
+            ({ } version, null) => await handler.LoadAtVersionAsync(id, version, ct),
+            (null, { } time) => await handler.LoadAsOfAsync(id, AsOf.Parse(time), ct),
+            _ => throw new InvalidInputException("ONE_POINT_IN_TIME", "Use either asOf or atVersion, not both."),
+        };
         SetETag(context, snapshot);
         return Results.Ok(ApplicationResponse.From(snapshot));
+    }
+
+    private static async Task<IResult> GetHistoryAsync(Guid id, EventStore store, CancellationToken ct)
+    {
+        var history = await store.ReadStreamAsync(id, ct);
+        if (history.Count == 0)
+        {
+            throw new ApplicationNotFoundException(id);
+        }
+
+        return Results.Ok(history.Select(HistoryEntry.From).ToList());
     }
 
     private static async Task<IResult> HandleAsync(

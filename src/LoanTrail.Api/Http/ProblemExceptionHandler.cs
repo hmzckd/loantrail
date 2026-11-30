@@ -14,6 +14,7 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problemDetail
             InvalidInputException e => (StatusCodes.Status400BadRequest, e.Code),
             BadHttpRequestException => (StatusCodes.Status400BadRequest, "INVALID_REQUEST"),
             ApplicationNotFoundException => (StatusCodes.Status404NotFound, "NOT_FOUND"),
+            VersionNotFoundException => (StatusCodes.Status404NotFound, "VERSION_NOT_FOUND"),
             StaleVersionException => (StatusCodes.Status412PreconditionFailed, "STALE_VERSION"),
             IfMatchRequiredException => (StatusCodes.Status428PreconditionRequired, "IF_MATCH_REQUIRED"),
             RuleViolationException e => (StatusCodes.Status409Conflict, e.Code),

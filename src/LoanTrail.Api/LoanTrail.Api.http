@@ -45,6 +45,15 @@ Content-Type: application/json
 # @name read
 GET {{api}}/api/applications/{{start.response.body.$.id}}
 
+### The application as it was at version 3
+GET {{api}}/api/applications/{{start.response.body.$.id}}?atVersion=3
+
+### The application as it was at a time (always give the offset; +03:00 is Istanbul)
+GET {{api}}/api/applications/{{start.response.body.$.id}}?asOf=2026-12-01T13:00:00%2B03:00
+
+### Every event of the application: what happened, when, who did it and why
+GET {{api}}/api/applications/{{start.response.body.$.id}}/history
+
 ### Underwriter queue
 GET {{api}}/api/applications?status=InReview
 
