@@ -24,13 +24,15 @@ public sealed class ApplicationListTests(LoanTrailApp app) : IClassFixture<LoanT
     [Fact]
     public async Task The_list_follows_the_events_to_the_latest_status_and_version()
     {
-        var id = await client.StartAndSubmitAsync();
+        var id = await client.StartAsync();
+        await client.PostJsonAsync($"/api/applications/{id}/documents", new { type = "Identity", fileName = "kimlik.pdf" });
+        await client.PostJsonAsync($"/api/applications/{id}/withdraw");
 
-        var list = await Eventually.GetAsync(ListAsync, items => items.Any(i => i.Id == id && i.Version == 4));
+        var list = await Eventually.GetAsync(ListAsync, items => items.Any(i => i.Id == id && i.Version == 3));
 
         var item = Assert.Single(list, i => i.Id == id);
-        Assert.Equal("Submitted", item.Status);
-        Assert.Equal(4, item.Version);
+        Assert.Equal("Withdrawn", item.Status);
+        Assert.Equal(3, item.Version);
     }
 
     [Fact]

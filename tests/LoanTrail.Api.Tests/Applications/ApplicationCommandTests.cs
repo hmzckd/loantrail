@@ -44,15 +44,18 @@ public sealed class ApplicationCommandTests(LoanTrailApp app) : IClassFixture<Lo
     [Fact]
     public async Task Get_computes_the_application_from_its_events()
     {
-        var id = await client.StartAndSubmitAsync();
+        var id = await client.StartAsync();
+        await client.PostJsonAsync($"/api/applications/{id}/documents", new { type = "Identity", fileName = "kimlik.pdf" });
+        await client.PostJsonAsync($"/api/applications/{id}/documents", new { type = "IncomeProof", fileName = "maas.pdf" });
 
         var response = await client.GetAsync($"/api/applications/{id}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("\"4\"", response.Headers.ETag?.Tag);
+        Assert.Equal("\"3\"", response.Headers.ETag?.Tag);
         var body = await response.ReadAsync<ApplicationBody>();
-        Assert.Equal("Submitted", body.Status);
-        Assert.Equal(4, body.Version);
+        Assert.Equal("Draft", body.Status);
+        Assert.Equal(["Identity", "IncomeProof"], body.Documents.Select(d => d.Type));
+        Assert.Equal(3, body.Version);
     }
 
     [Fact]
