@@ -17,3 +17,37 @@ jobs:
 
       - name: Test
         run: dotnet test --no-build
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the images and start everything
+        run: docker compose --profile app up --build -d --wait
+
+      - name: Wait for the API
+        run: curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:5100/health
+
+      - name: Start an application and wait for the credit check
+        run: |
+          api=http://localhost:5100/api/applications
+          id=$(curl -fsS -X POST $api -H 'Content-Type: application/json' \
+            -d '{"firstName":"Ayşe","lastName":"Yılmaz","nationalId":"10000000146","email":"ayse@example.com","monthlyIncome":60000,"amount":200000,"termMonths":24}' \
+            | jq -r .id)
+          for type in Identity IncomeProof; do
+            curl -fsS -X POST $api/$id/documents -H 'Content-Type: application/json' \
+              -d "{\"type\":\"$type\",\"fileName\":\"$type.pdf\"}" > /dev/null
+          done
+          curl -fsS -X POST $api/$id/submit > /dev/null
+          for attempt in $(seq 1 30); do
+            status=$(curl -fsS $api/$id | jq -r .status)
+            [ "$status" != "Submitted" ] && break
+            sleep 1
+          done
+          echo "Application $id is $status"
+          [ "$status" != "Submitted" ]
+
+      - name: Show logs
+        if: failure()
+        run: docker compose --profile app logs

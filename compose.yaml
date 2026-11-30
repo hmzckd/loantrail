@@ -15,5 +15,30 @@ services:
       timeout: 3s
       retries: 30
 
+  bureau:
+    profiles: [app]
+    build:
+      context: .
+      target: bureau
+    ports:
+      - "5101:8080"
+
+  api:
+    profiles: [app]
+    build:
+      context: .
+      target: api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__LoanTrail: Host=postgres;Port=5432;Database=loantrail;Username=loantrail;Password=loantrail
+      CreditBureau__BaseUrl: http://bureau:8080/
+    ports:
+      - "5100:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      bureau:
+        condition: service_started
+
 volumes:
   pgdata:
