@@ -9,6 +9,10 @@ public sealed record AttachDocumentRequest(DocumentType Type, string? FileName);
 
 public sealed record WithdrawApplicationRequest(string? Reason);
 
+public sealed record ApproveApplicationRequest(decimal? ApprovedAmount);
+
+public sealed record RejectApplicationRequest(string? Reason);
+
 public sealed record ApplicantResponse(string FullName, string NationalId, string Email, decimal MonthlyIncome);
 
 public sealed record DocumentResponse(DocumentType Type, string FileName);

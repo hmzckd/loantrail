@@ -1,11 +1,14 @@
 using LoanTrail.Api.Http;
 using LoanTrail.Domain;
+using Microsoft.AspNetCore.Mvc;
 
 namespace LoanTrail.Api.Applications;
 
 public static class ApplicationEndpoints
 {
     private const string ApplicantActor = "applicant";
+    private const string UnderwriterHeader = "X-Underwriter-Id";
+    private const string IfMatchHeader = "If-Match";
 
     public static void MapApplicationEndpoints(this WebApplication app)
     {
@@ -15,6 +18,8 @@ public static class ApplicationEndpoints
         applications.MapPost("/{id:guid}/documents", AttachDocumentAsync);
         applications.MapPost("/{id:guid}/submit", SubmitAsync);
         applications.MapPost("/{id:guid}/withdraw", WithdrawAsync);
+        applications.MapPost("/{id:guid}/approve", ApproveAsync);
+        applications.MapPost("/{id:guid}/reject", RejectAsync);
         applications.MapGet("/{id:guid}", GetAsync);
     }
 
@@ -44,6 +49,30 @@ public static class ApplicationEndpoints
         Guid id, WithdrawApplicationRequest? request, LoanApplicationHandler handler, HttpContext context, CancellationToken ct) =>
         HandleAsync(id, new WithdrawApplication(request?.Reason), handler, context, ct);
 
+    private static Task<IResult> ApproveAsync(
+        Guid id,
+        ApproveApplicationRequest? request,
+        [FromHeader(Name = IfMatchHeader)] string? ifMatch,
+        [FromHeader(Name = UnderwriterHeader)] string? underwriterId,
+        LoanApplicationHandler handler,
+        HttpContext context,
+        CancellationToken ct) =>
+        DecideAsync(
+            id, ifMatch, underwriterId ?? "", new ApproveApplication(underwriterId ?? "", request?.ApprovedAmount),
+            handler, context, ct);
+
+    private static Task<IResult> RejectAsync(
+        Guid id,
+        RejectApplicationRequest? request,
+        [FromHeader(Name = IfMatchHeader)] string? ifMatch,
+        [FromHeader(Name = UnderwriterHeader)] string? underwriterId,
+        LoanApplicationHandler handler,
+        HttpContext context,
+        CancellationToken ct) =>
+        DecideAsync(
+            id, ifMatch, underwriterId ?? "", new RejectApplication(underwriterId ?? "", request?.Reason ?? ""),
+            handler, context, ct);
+
     private static async Task<IResult> GetAsync(
         Guid id, LoanApplicationHandler handler, HttpContext context, CancellationToken ct)
     {
@@ -56,6 +85,22 @@ public static class ApplicationEndpoints
         Guid id, LoanCommand command, LoanApplicationHandler handler, HttpContext context, CancellationToken ct)
     {
         var snapshot = await handler.HandleAsync(id, command, RequestMetadata.For(context, ApplicantActor), ct);
+        SetETag(context, snapshot);
+        return Results.Ok(ApplicationResponse.From(snapshot));
+    }
+
+    private static async Task<IResult> DecideAsync(
+        Guid id,
+        string? ifMatch,
+        string underwriterId,
+        LoanCommand command,
+        LoanApplicationHandler handler,
+        HttpContext context,
+        CancellationToken ct)
+    {
+        var seenVersion = IfMatch.RequiredVersion(ifMatch);
+        var metadata = RequestMetadata.For(context, Underwriter.Name(underwriterId));
+        var snapshot = await handler.HandleAsync(id, command, metadata, seenVersion, ct);
         SetETag(context, snapshot);
         return Results.Ok(ApplicationResponse.From(snapshot));
     }

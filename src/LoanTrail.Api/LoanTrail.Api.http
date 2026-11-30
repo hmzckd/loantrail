@@ -42,7 +42,27 @@ Content-Type: application/json
 { "reason": "Başka bankadan aldım" }
 
 ### Read the application (computed from its events)
+# @name read
 GET {{api}}/api/applications/{{start.response.body.$.id}}
+
+### Underwriter queue
+GET {{api}}/api/applications?status=InReview
+
+### Underwriter approves a lower amount on the version they read (start with 10000000696)
+POST {{api}}/api/applications/{{start.response.body.$.id}}/approve
+Content-Type: application/json
+If-Match: {{read.response.headers.ETag}}
+X-Underwriter-Id: u-17
+
+{ "approvedAmount": 150000 }
+
+### Underwriter rejects
+POST {{api}}/api/applications/{{start.response.body.$.id}}/reject
+Content-Type: application/json
+If-Match: {{read.response.headers.ETag}}
+X-Underwriter-Id: u-17
+
+{ "reason": "Gelir belgesi tutarsız" }
 
 ### List applications (from the projection)
 GET {{api}}/api/applications?status=Approved

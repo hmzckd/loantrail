@@ -16,6 +16,8 @@ public static class LoanApplication
         SubmitApplication => Submit(state),
         WithdrawApplication withdraw => Withdraw(withdraw, state),
         RecordCreditScore record => RecordScore(record, state),
+        ApproveApplication approve => Approve(approve, state),
+        RejectApplication reject => Reject(reject, state),
         _ => throw new ArgumentOutOfRangeException(nameof(command), command.GetType().Name, "Unknown command."),
     };
 
@@ -160,6 +162,55 @@ public static class LoanApplication
 
         var outcome = CreditPolicy.Evaluate(command.Score, state.Amount, state.TermMonths, state.Applicant!.MonthlyIncome);
         return [new CreditScoreRecorded(command.Score), outcome];
+    }
+
+    private static LoanEvent[] Approve(ApproveApplication command, LoanState state)
+    {
+        Underwriter.Validate(command.UnderwriterId);
+        if (state.Status != ApplicationStatus.InReview)
+        {
+            throw InvalidState(state, "approve");
+        }
+
+        var approvedAmount = command.ApprovedAmount ?? state.Amount;
+        if (approvedAmount < MinAmount || decimal.Round(approvedAmount, 2) != approvedAmount)
+        {
+            throw new InvalidInputException(
+                "AMOUNT_OUT_OF_RANGE", $"The approved amount must be at least {MinAmount} TRY with at most two decimals.");
+        }
+
+        if (approvedAmount > state.Amount)
+        {
+            throw new RuleViolationException(
+                "AMOUNT_ABOVE_REQUEST", $"The approved amount cannot be more than the {state.Amount} TRY asked for.");
+        }
+
+        var installment = CreditPolicy.MonthlyInstallment(approvedAmount, state.TermMonths);
+        if (installment / state.Applicant!.MonthlyIncome > CreditPolicy.MaxIncomeShare)
+        {
+            throw new RuleViolationException(
+                "INSTALLMENT_TOO_HIGH", $"The monthly installment of {installment} TRY is more than half of the income.");
+        }
+
+        return [new ApplicationApproved(
+            approvedAmount, CreditPolicy.MonthlyRate, installment, Underwriter.Name(command.UnderwriterId))];
+    }
+
+    private static LoanEvent[] Reject(RejectApplication command, LoanState state)
+    {
+        Underwriter.Validate(command.UnderwriterId);
+        if (state.Status != ApplicationStatus.InReview)
+        {
+            throw InvalidState(state, "reject");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Length > 500)
+        {
+            throw new InvalidInputException(
+                "INVALID_REASON", "A rejection needs a reason of at most 500 characters.");
+        }
+
+        return [new ApplicationRejected(command.Reason, Underwriter.Name(command.UnderwriterId))];
     }
 
     private static RuleViolationException InvalidState(LoanState state, string action) =>
