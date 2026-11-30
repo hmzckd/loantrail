@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/LoanTrail.Benchmarks/LoanTrail.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/LoanTrail.Api/LoanTrail.Api.csproj" />
     <Project Path="src/LoanTrail.CreditBureau/LoanTrail.CreditBureau.csproj" />
