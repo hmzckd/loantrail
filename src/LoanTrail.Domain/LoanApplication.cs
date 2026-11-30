@@ -1,0 +1,132 @@
+namespace LoanTrail.Domain;
+
+public static class LoanApplication
+{
+    public const decimal MinAmount = 10_000m;
+    public const decimal MaxAmount = 2_000_000m;
+    public const int MinTermMonths = 3;
+    public const int MaxTermMonths = 36;
+
+    public static LoanState Fold(IEnumerable<LoanEvent> events) => events.Aggregate(LoanState.Initial, Evolve);
+
+    public static IReadOnlyList<LoanEvent> Decide(LoanCommand command, LoanState state) => command switch
+    {
+        StartApplication start => Start(start, state),
+        AttachDocument attach => Attach(attach, state),
+        SubmitApplication => Submit(state),
+        WithdrawApplication withdraw => Withdraw(withdraw, state),
+        _ => throw new ArgumentOutOfRangeException(nameof(command), command.GetType().Name, "Unknown command."),
+    };
+
+    public static LoanState Evolve(LoanState state, LoanEvent @event) => @event switch
+    {
+        ApplicationStarted started => state with
+        {
+            Id = started.ApplicationId,
+            Status = ApplicationStatus.Draft,
+            Applicant = started.Applicant,
+            Amount = started.Amount,
+            TermMonths = started.TermMonths,
+        },
+        DocumentAttached attached => state with { Documents = state.Documents.SetItem(attached.Type, attached.FileName) },
+        ApplicationSubmitted => state with { Status = ApplicationStatus.Submitted },
+        ApplicationWithdrawn => state with { Status = ApplicationStatus.Withdrawn },
+        _ => throw new ArgumentOutOfRangeException(nameof(@event), @event.GetType().Name, "Unknown event."),
+    };
+
+    private static LoanEvent[] Start(StartApplication command, LoanState state)
+    {
+        if (state.Status != ApplicationStatus.NotStarted)
+        {
+            throw new RuleViolationException("ALREADY_STARTED", "The application has already been started.");
+        }
+
+        Validate(command.Applicant);
+        if (command.Amount is < MinAmount or > MaxAmount || decimal.Round(command.Amount, 2) != command.Amount)
+        {
+            throw new InvalidInputException(
+                "AMOUNT_OUT_OF_RANGE", $"The amount must be between {MinAmount} and {MaxAmount} TRY with at most two decimals.");
+        }
+
+        if (command.TermMonths is < MinTermMonths or > MaxTermMonths)
+        {
+            throw new InvalidInputException(
+                "TERM_OUT_OF_RANGE", $"The term must be between {MinTermMonths} and {MaxTermMonths} months.");
+        }
+
+        return [new ApplicationStarted(command.ApplicationId, command.Applicant, command.Amount, command.TermMonths)];
+    }
+
+    private static void Validate(Applicant applicant)
+    {
+        if (string.IsNullOrWhiteSpace(applicant.FullName) || applicant.FullName.Length > 200)
+        {
+            throw new InvalidInputException("INVALID_NAME", "The full name is required and must be at most 200 characters.");
+        }
+
+        if (!NationalId.IsValid(applicant.NationalId))
+        {
+            throw new InvalidInputException("INVALID_NATIONAL_ID", "The national identity number is not valid.");
+        }
+
+        if (!applicant.Email.Contains('@') || applicant.Email.Length > 254)
+        {
+            throw new InvalidInputException("INVALID_EMAIL", "The e-mail address is not valid.");
+        }
+
+        if (applicant.MonthlyIncome <= 0)
+        {
+            throw new InvalidInputException("INVALID_INCOME", "The monthly income must be greater than zero.");
+        }
+    }
+
+    private static LoanEvent[] Attach(AttachDocument command, LoanState state)
+    {
+        if (!state.IsOpen)
+        {
+            throw InvalidState(state, "attach a document");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.FileName) || command.FileName.Length > 255)
+        {
+            throw new InvalidInputException("INVALID_FILE_NAME", "The file name is required and must be at most 255 characters.");
+        }
+
+        return [new DocumentAttached(command.Type, command.FileName)];
+    }
+
+    private static LoanEvent[] Submit(LoanState state)
+    {
+        if (state.Status != ApplicationStatus.Draft)
+        {
+            throw InvalidState(state, "submit");
+        }
+
+        var missing = Enum.GetValues<DocumentType>().Where(type => !state.Documents.ContainsKey(type)).ToList();
+        if (missing.Count > 0)
+        {
+            throw new RuleViolationException(
+                "MISSING_DOCUMENTS", $"These documents are missing: {string.Join(", ", missing)}.");
+        }
+
+        return [new ApplicationSubmitted()];
+    }
+
+    private static LoanEvent[] Withdraw(WithdrawApplication command, LoanState state)
+    {
+        if (!state.IsOpen)
+        {
+            throw InvalidState(state, "withdraw");
+        }
+
+        if (command.Reason is { Length: > 500 })
+        {
+            throw new InvalidInputException("INVALID_REASON", "The reason must be at most 500 characters.");
+        }
+
+        return [new ApplicationWithdrawn(command.Reason)];
+    }
+
+    private static RuleViolationException InvalidState(LoanState state, string action) =>
+        new("INVALID_STATE", $"Cannot {action} an application that is {state.Status}.");
+}

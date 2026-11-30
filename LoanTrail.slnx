@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/LoanTrail.Api/LoanTrail.Api.csproj" />
+    <Project Path="src/LoanTrail.Domain/LoanTrail.Domain.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LoanTrail.Api.Tests/LoanTrail.Api.Tests.csproj" />
+    <Project Path="tests/LoanTrail.Domain.Tests/LoanTrail.Domain.Tests.csproj" />
   </Folder>
 </Solution>
