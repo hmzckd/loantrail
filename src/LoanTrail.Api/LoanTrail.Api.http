@@ -75,3 +75,9 @@ X-Underwriter-Id: u-17
 
 ### List applications (from the projection)
 GET {{api}}/api/applications?status=Approved
+
+### Every subscription, its checkpoint and how many events it is behind
+GET {{api}}/api/admin/projections
+
+### Rebuild the application list into a new generation (the old one keeps answering until the new one catches up)
+POST {{api}}/api/admin/projections/application-summaries/rebuild

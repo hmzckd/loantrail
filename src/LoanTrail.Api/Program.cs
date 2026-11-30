@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LoanTrail.Api.Admin;
 using LoanTrail.Api.Applications;
 using LoanTrail.Api.CreditChecks;
 using LoanTrail.Api.Database;
@@ -23,7 +24,9 @@ builder.Services.AddSingleton<EventStore>();
 builder.Services.AddSingleton<LoanApplicationHandler>();
 
 builder.Services.AddSingleton<SubscriptionRunner>();
-builder.Services.AddSingleton<ISubscription, ApplicationSummaryProjection>();
+builder.Services.AddSingleton<ProjectionGenerations>();
+builder.Services.AddSingleton<SubscriptionMonitor>();
+builder.Services.AddSingleton<GenerationalProjection, ApplicationSummaryProjection>();
 builder.Services.AddSingleton<ISubscription, CreditCheckReactor>();
 builder.Services.AddSingleton<ISubscription, NotificationReactor>();
 builder.Services.AddSingleton<ICreditBureau, HttpCreditBureau>();
@@ -73,5 +76,6 @@ app.MapGet("/health", async (NpgsqlDataSource database, CancellationToken ct) =>
 
 app.MapApplicationEndpoints();
 app.MapApplicationListEndpoints();
+app.MapAdminEndpoints();
 
 app.Run();

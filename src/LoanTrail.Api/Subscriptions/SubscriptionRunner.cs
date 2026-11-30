@@ -37,7 +37,7 @@ public sealed class SubscriptionRunner(NpgsqlDataSource dataSource, EventStore s
         return await ReadCheckpointAsync(transaction, subscription, ct);
     }
 
-    private static async Task<Checkpoint> ReadCheckpointAsync(
+    public static async Task<Checkpoint> ReadCheckpointAsync(
         NpgsqlTransaction transaction, string subscription, CancellationToken ct) =>
         await transaction.Connection!.QuerySingleOrDefaultAsync<Checkpoint>(new CommandDefinition(
             """

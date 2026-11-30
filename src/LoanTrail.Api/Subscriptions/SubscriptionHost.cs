@@ -1,23 +1,48 @@
 namespace LoanTrail.Api.Subscriptions;
 
 public sealed class SubscriptionHost(
-    IEnumerable<ISubscription> subscriptions, SubscriptionRunner runner, ILogger<SubscriptionHost> logger)
+    IEnumerable<ISubscription> subscriptions,
+    IEnumerable<GenerationalProjection> projections,
+    SubscriptionRunner runner,
+    ProjectionGenerations generations,
+    ILogger<SubscriptionHost> logger)
     : BackgroundService
 {
     private static readonly TimeSpan IdleDelay = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(subscriptions.Select(subscription => RunAsync(subscription, stoppingToken)));
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var reactorLoops = subscriptions.Select(subscription =>
+            RunAsync(subscription.Name, ct => runner.ProcessNextBatchAsync(subscription, ct), stoppingToken));
+        var projectionLoops = projections.Select(projection =>
+            RunAsync(projection.Name, ct => ProcessGenerationsAsync(projection, ct), stoppingToken));
+        return Task.WhenAll(reactorLoops.Concat(projectionLoops));
+    }
 
-    private async Task RunAsync(ISubscription subscription, CancellationToken ct)
+    private async Task<int> ProcessGenerationsAsync(GenerationalProjection projection, CancellationToken ct)
+    {
+        var processed = 0;
+        foreach (var generation in await generations.LiveAsync(projection.Name, ct))
+        {
+            processed += await runner.ProcessNextBatchAsync(projection.ForGeneration(generation.Number), ct);
+            if (generation.IsBuilding)
+            {
+                await generations.TryActivateAsync(projection, generation.Number, ct);
+            }
+        }
+
+        return processed;
+    }
+
+    private async Task RunAsync(string name, Func<CancellationToken, Task<int>> processNextBatch, CancellationToken ct)
     {
         var failures = 0;
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                var processed = await runner.ProcessNextBatchAsync(subscription, ct);
+                var processed = await processNextBatch(ct);
                 failures = 0;
                 if (processed == 0)
                 {
@@ -33,7 +58,7 @@ public sealed class SubscriptionHost(
                 failures++;
                 var delay = TimeSpan.FromSeconds(Math.Min(MaxRetryDelay.TotalSeconds, Math.Pow(2, failures - 1)));
                 logger.LogWarning(e, "Subscription {Subscription} failed {Failures} time(s), retrying in {Delay}",
-                    subscription.Name, failures, delay);
+                    name, failures, delay);
                 try
                 {
                     await Task.Delay(delay, ct);

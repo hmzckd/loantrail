@@ -1,5 +1,6 @@
 using LoanTrail.Api.Applications;
 using LoanTrail.Api.EventSourcing;
+using LoanTrail.Api.Subscriptions;
 using LoanTrail.Domain;
 using Microsoft.AspNetCore.Diagnostics;
 
@@ -19,6 +20,9 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problemDetail
             IfMatchRequiredException => (StatusCodes.Status428PreconditionRequired, "IF_MATCH_REQUIRED"),
             RuleViolationException e => (StatusCodes.Status409Conflict, e.Code),
             ConcurrencyException => (StatusCodes.Status409Conflict, "CONCURRENCY_CONFLICT"),
+            UnknownSubscriptionException => (StatusCodes.Status404NotFound, "NOT_FOUND"),
+            NotRebuildableException => (StatusCodes.Status409Conflict, "NOT_REBUILDABLE"),
+            RebuildInProgressException => (StatusCodes.Status409Conflict, "REBUILD_IN_PROGRESS"),
             _ => (0, ""),
         };
         if (status == 0)
