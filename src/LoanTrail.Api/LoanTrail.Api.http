@@ -1,0 +1,40 @@
+@api = http://localhost:5100
+
+### Start an application
+# @name start
+POST {{api}}/api/applications
+Content-Type: application/json
+X-Correlation-Id: demo-1
+
+{
+  "fullName": "Ayşe Yılmaz",
+  "nationalId": "10000000146",
+  "email": "ayse@example.com",
+  "monthlyIncome": 60000,
+  "amount": 200000,
+  "termMonths": 24
+}
+
+### Attach the identity document
+POST {{api}}/api/applications/{{start.response.body.$.id}}/documents
+Content-Type: application/json
+
+{ "type": "Identity", "fileName": "kimlik.pdf" }
+
+### Attach the income proof
+POST {{api}}/api/applications/{{start.response.body.$.id}}/documents
+Content-Type: application/json
+
+{ "type": "IncomeProof", "fileName": "maas.pdf" }
+
+### Submit
+POST {{api}}/api/applications/{{start.response.body.$.id}}/submit
+
+### Withdraw
+POST {{api}}/api/applications/{{start.response.body.$.id}}/withdraw
+Content-Type: application/json
+
+{ "reason": "Başka bankadan aldım" }
+
+### Read the application (computed from its events)
+GET {{api}}/api/applications/{{start.response.body.$.id}}

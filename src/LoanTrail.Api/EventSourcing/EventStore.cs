@@ -1,7 +1,7 @@
 using Dapper;
 using Npgsql;
 
-namespace LoanTrail.Api.EventStore;
+namespace LoanTrail.Api.EventSourcing;
 
 public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer serializer, TimeProvider time)
 {

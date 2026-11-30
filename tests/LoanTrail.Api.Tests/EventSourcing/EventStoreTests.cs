@@ -1,9 +1,9 @@
-using LoanTrail.Api.EventStore;
+using LoanTrail.Api.EventSourcing;
 using LoanTrail.Api.Tests.Infrastructure;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 
-namespace LoanTrail.Api.Tests.EventStore;
+namespace LoanTrail.Api.Tests.EventSourcing;
 
 public sealed class EventStoreTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -11,7 +11,7 @@ public sealed class EventStoreTests(PostgresFixture postgres) : IAsyncLifetime
 
     private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
     private NpgsqlDataSource dataSource = null!;
-    private Api.EventStore.EventStore store = null!;
+    private EventStore store = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -21,7 +21,7 @@ public sealed class EventStoreTests(PostgresFixture postgres) : IAsyncLifetime
         var registry = new EventTypeRegistry()
             .Register<SomethingHappened>("SomethingHappened")
             .Register<SomethingElseHappened>("SomethingElseHappened");
-        store = new Api.EventStore.EventStore(dataSource, new EventSerializer(registry), time);
+        store = new EventStore(dataSource, new EventSerializer(registry), time);
     }
 
     public async ValueTask DisposeAsync() => await dataSource.DisposeAsync();

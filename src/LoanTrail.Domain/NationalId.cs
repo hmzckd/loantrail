@@ -2,9 +2,9 @@ namespace LoanTrail.Domain;
 
 public static class NationalId
 {
-    public static bool IsValid(string value)
+    public static bool IsValid(string? value)
     {
-        if (value.Length != 11 || !value.All(char.IsAsciiDigit) || value[0] == '0')
+        if (value is null || value.Length != 11 || !value.All(char.IsAsciiDigit) || value[0] == '0')
         {
             return false;
         }

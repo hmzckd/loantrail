@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace LoanTrail.Api.EventStore;
+namespace LoanTrail.Api.EventSourcing;
 
 public sealed class EventSerializer(EventTypeRegistry registry)
 {

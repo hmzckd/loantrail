@@ -1,4 +1,4 @@
-namespace LoanTrail.Api.EventStore;
+namespace LoanTrail.Api.EventSourcing;
 
 public sealed record StoredEvent(
     long Position,

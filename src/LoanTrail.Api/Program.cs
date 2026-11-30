@@ -1,6 +1,10 @@
+using System.Text.Json.Serialization;
+using LoanTrail.Api.Applications;
 using LoanTrail.Api.Database;
-using LoanTrail.Api.EventStore;
+using LoanTrail.Api.EventSourcing;
+using LoanTrail.Api.Http;
 using Npgsql;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,13 +13,29 @@ var connectionString = builder.Configuration.GetConnectionString("LoanTrail")
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(new EventTypeRegistry());
+builder.Services.AddSingleton(LoanEventTypes.Register(new EventTypeRegistry()));
 builder.Services.AddSingleton<EventSerializer>();
 builder.Services.AddSingleton<EventStore>();
+builder.Services.AddSingleton<LoanApplicationHandler>();
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
+builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
 DatabaseMigrator.Migrate(connectionString);
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();
+}
 
 app.MapGet("/health", async (NpgsqlDataSource database, CancellationToken ct) =>
 {
@@ -30,5 +50,7 @@ app.MapGet("/health", async (NpgsqlDataSource database, CancellationToken ct) =>
         return Results.Json(new { status = "database unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 });
+
+app.MapApplicationEndpoints();
 
 app.Run();

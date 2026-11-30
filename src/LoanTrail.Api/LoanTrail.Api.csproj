@@ -3,7 +3,13 @@
   <ItemGroup>
     <PackageReference Include="Dapper" />
     <PackageReference Include="dbup-postgresql" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Scalar.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LoanTrail.Domain\LoanTrail.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
