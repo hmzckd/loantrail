@@ -8,8 +8,9 @@ Work in progress.
 ## Run locally
 
 1. Start PostgreSQL: `docker compose up -d`
-2. Run the API: `dotnet run --project src/LoanTrail.Api`
-3. Check it: `curl http://localhost:5100/health`
+2. Run the fake credit bureau: `dotnet run --project src/LoanTrail.CreditBureau`
+3. Run the API in a second terminal: `dotnet run --project src/LoanTrail.Api`
+4. Check it: `curl http://localhost:5100/health`
 
 ## Checks
 

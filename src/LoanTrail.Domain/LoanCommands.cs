@@ -10,3 +10,5 @@ public sealed record AttachDocument(DocumentType Type, string FileName) : LoanCo
 public sealed record SubmitApplication : LoanCommand;
 
 public sealed record WithdrawApplication(string? Reason) : LoanCommand;
+
+public sealed record RecordCreditScore(int Score) : LoanCommand;

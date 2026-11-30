@@ -9,5 +9,9 @@ public static class LoanEventTypes
         .Register<ApplicationStarted>("ApplicationStarted")
         .Register<DocumentAttached>("DocumentAttached")
         .Register<ApplicationSubmitted>("ApplicationSubmitted")
-        .Register<ApplicationWithdrawn>("ApplicationWithdrawn");
+        .Register<ApplicationWithdrawn>("ApplicationWithdrawn")
+        .Register<CreditScoreRecorded>("CreditScoreRecorded")
+        .Register<ApplicationReferred>("ApplicationReferred")
+        .Register<ApplicationApproved>("ApplicationApproved")
+        .Register<ApplicationRejected>("ApplicationRejected");
 }

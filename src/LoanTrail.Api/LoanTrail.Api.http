@@ -1,5 +1,10 @@
 @api = http://localhost:5100
 
+# National ids for the fake credit bureau (src/LoanTrail.CreditBureau):
+#   12345678950 -> score 1774 (approved automatically)
+#   10000000696 -> score 1491 (goes to an underwriter)
+#   10000000146 -> score  585 (rejected automatically)
+
 ### Start an application
 # @name start
 POST {{api}}/api/applications
@@ -8,7 +13,7 @@ X-Correlation-Id: demo-1
 
 {
   "fullName": "Ayşe Yılmaz",
-  "nationalId": "10000000146",
+  "nationalId": "12345678950",
   "email": "ayse@example.com",
   "monthlyIncome": 60000,
   "amount": 200000,
@@ -27,7 +32,7 @@ Content-Type: application/json
 
 { "type": "IncomeProof", "fileName": "maas.pdf" }
 
-### Submit
+### Submit (the credit check runs in the background)
 POST {{api}}/api/applications/{{start.response.body.$.id}}/submit
 
 ### Withdraw
@@ -38,3 +43,6 @@ Content-Type: application/json
 
 ### Read the application (computed from its events)
 GET {{api}}/api/applications/{{start.response.body.$.id}}
+
+### List applications (from the projection)
+GET {{api}}/api/applications?status=Approved

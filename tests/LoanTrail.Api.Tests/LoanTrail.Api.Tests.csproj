@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\LoanTrail.Api\LoanTrail.Api.csproj" />
+    <ProjectReference Include="..\..\src\LoanTrail.CreditBureau\LoanTrail.CreditBureau.csproj" />
   </ItemGroup>
 
 </Project>

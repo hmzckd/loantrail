@@ -152,6 +152,92 @@ public sealed class LoanApplicationTests
     }
 
     [Fact]
+    public void Recording_a_high_score_approves_automatically_in_the_same_decision()
+    {
+        var events = Decide(new RecordCreditScore(1600), Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted());
+
+        Assert.Equal(
+            [new CreditScoreRecorded(1600), new ApplicationApproved(200_000m, 0.0349m, 12_441.49m, "system")],
+            events);
+    }
+
+    [Fact]
+    public void Recording_a_medium_score_refers_the_application_to_an_underwriter()
+    {
+        var events = Decide(new RecordCreditScore(1300), Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted());
+
+        Assert.Equal([new CreditScoreRecorded(1300), new ApplicationReferred("MEDIUM_CREDIT_SCORE")], events);
+    }
+
+    [Fact]
+    public void A_score_can_only_be_recorded_for_a_submitted_application()
+    {
+        var error = Assert.Throws<RuleViolationException>(() => Decide(new RecordCreditScore(1600), Started));
+
+        Assert.Equal("INVALID_STATE", error.Code);
+    }
+
+    [Fact]
+    public void A_second_score_is_refused_because_the_application_is_no_longer_submitted()
+    {
+        var error = Assert.Throws<RuleViolationException>(() => Decide(
+            new RecordCreditScore(1600),
+            Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted(),
+            new CreditScoreRecorded(1300), new ApplicationReferred("MEDIUM_CREDIT_SCORE")));
+
+        Assert.Equal("INVALID_STATE", error.Code);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1901)]
+    public void A_score_outside_1_to_1900_is_invalid(int score)
+    {
+        var error = Assert.Throws<InvalidInputException>(() =>
+            Decide(new RecordCreditScore(score), Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted()));
+
+        Assert.Equal("INVALID_SCORE", error.Code);
+    }
+
+    [Fact]
+    public void An_application_in_review_can_still_get_documents_and_be_withdrawn()
+    {
+        LoanEvent[] history =
+        [
+            Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted(),
+            new CreditScoreRecorded(1300), new ApplicationReferred("MEDIUM_CREDIT_SCORE"),
+        ];
+
+        Assert.Single(Decide(new AttachDocument(DocumentType.IncomeProof, "maas-2.pdf"), history));
+        Assert.Equal([new ApplicationWithdrawn(null)], Decide(new WithdrawApplication(null), history));
+    }
+
+    [Fact]
+    public void A_decided_application_cannot_be_withdrawn()
+    {
+        var error = Assert.Throws<RuleViolationException>(() => Decide(
+            new WithdrawApplication(null),
+            Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted(),
+            new CreditScoreRecorded(1600), new ApplicationApproved(200_000m, 0.0349m, 12_441.49m, "system")));
+
+        Assert.Equal("INVALID_STATE", error.Code);
+    }
+
+    [Fact]
+    public void Folding_a_decided_history_keeps_the_score_and_the_decision()
+    {
+        var state = LoanApplication.Fold(
+        [
+            Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted(),
+            new CreditScoreRecorded(1200), new ApplicationRejected("LOW_CREDIT_SCORE", "system"),
+        ]);
+
+        Assert.Equal(ApplicationStatus.Rejected, state.Status);
+        Assert.Equal(1200, state.CreditScore);
+        Assert.Equal(new LoanDecision("system", null, null, null, "LOW_CREDIT_SCORE"), state.Decision);
+    }
+
+    [Fact]
     public void Folding_the_history_gives_the_current_state()
     {
         var state = LoanApplication.Fold([Started, IdentityAttached, IncomeProofAttached, new ApplicationSubmitted()]);

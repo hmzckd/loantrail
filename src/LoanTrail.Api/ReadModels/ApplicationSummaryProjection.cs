@@ -15,6 +15,11 @@ public sealed class ApplicationSummaryProjection : ISubscription
         ApplicationStarted started => InsertAsync(@event, started, transaction, ct),
         ApplicationSubmitted => UpdateAsync(@event, ApplicationStatus.Submitted, transaction, ct),
         ApplicationWithdrawn => UpdateAsync(@event, ApplicationStatus.Withdrawn, transaction, ct),
+        ApplicationReferred => UpdateAsync(@event, ApplicationStatus.InReview, transaction, ct),
+        ApplicationRejected => UpdateAsync(@event, ApplicationStatus.Rejected, transaction, ct),
+        CreditScoreRecorded recorded => UpdateAsync(@event, status: null, transaction, ct, creditScore: recorded.Score),
+        ApplicationApproved approved => UpdateAsync(
+            @event, ApplicationStatus.Approved, transaction, ct, approvedAmount: approved.ApprovedAmount),
         _ => UpdateAsync(@event, status: null, transaction, ct),
     };
 
@@ -40,14 +45,31 @@ public sealed class ApplicationSummaryProjection : ISubscription
             cancellationToken: ct));
 
     private static Task UpdateAsync(
-        StoredEvent @event, ApplicationStatus? status, NpgsqlTransaction transaction, CancellationToken ct) =>
+        StoredEvent @event,
+        ApplicationStatus? status,
+        NpgsqlTransaction transaction,
+        CancellationToken ct,
+        int? creditScore = null,
+        decimal? approvedAmount = null) =>
         transaction.Connection!.ExecuteAsync(new CommandDefinition(
             """
             UPDATE read.application_summaries
-            SET status = coalesce(@Status, status), version = @Version, updated_at = @RecordedAt
+            SET status = coalesce(@Status, status),
+                credit_score = coalesce(@CreditScore, credit_score),
+                approved_amount = coalesce(@ApprovedAmount, approved_amount),
+                version = @Version,
+                updated_at = @RecordedAt
             WHERE application_id = @StreamId
             """,
-            new { Status = status?.ToString(), @event.Version, @event.RecordedAt, @event.StreamId },
+            new
+            {
+                Status = status?.ToString(),
+                CreditScore = creditScore,
+                ApprovedAmount = approvedAmount,
+                @event.Version,
+                @event.RecordedAt,
+                @event.StreamId,
+            },
             transaction,
             cancellationToken: ct));
 }

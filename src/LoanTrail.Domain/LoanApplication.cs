@@ -15,6 +15,7 @@ public static class LoanApplication
         AttachDocument attach => Attach(attach, state),
         SubmitApplication => Submit(state),
         WithdrawApplication withdraw => Withdraw(withdraw, state),
+        RecordCreditScore record => RecordScore(record, state),
         _ => throw new ArgumentOutOfRangeException(nameof(command), command.GetType().Name, "Unknown command."),
     };
 
@@ -31,6 +32,23 @@ public static class LoanApplication
         DocumentAttached attached => state with { Documents = state.Documents.SetItem(attached.Type, attached.FileName) },
         ApplicationSubmitted => state with { Status = ApplicationStatus.Submitted },
         ApplicationWithdrawn => state with { Status = ApplicationStatus.Withdrawn },
+        CreditScoreRecorded recorded => state with { CreditScore = recorded.Score },
+        ApplicationReferred referred => state with
+        {
+            Status = ApplicationStatus.InReview,
+            ReferralReason = referred.Reason,
+        },
+        ApplicationApproved approved => state with
+        {
+            Status = ApplicationStatus.Approved,
+            Decision = new LoanDecision(
+                approved.DecidedBy, approved.ApprovedAmount, approved.MonthlyRate, approved.MonthlyInstallment, null),
+        },
+        ApplicationRejected rejected => state with
+        {
+            Status = ApplicationStatus.Rejected,
+            Decision = new LoanDecision(rejected.DecidedBy, null, null, null, rejected.Reason),
+        },
         _ => throw new ArgumentOutOfRangeException(nameof(@event), @event.GetType().Name, "Unknown event."),
     };
 
@@ -125,6 +143,23 @@ public static class LoanApplication
         }
 
         return [new ApplicationWithdrawn(command.Reason)];
+    }
+
+    private static LoanEvent[] RecordScore(RecordCreditScore command, LoanState state)
+    {
+        if (state.Status != ApplicationStatus.Submitted)
+        {
+            throw InvalidState(state, "record a credit score for");
+        }
+
+        if (command.Score is < CreditPolicy.MinScore or > CreditPolicy.MaxScore)
+        {
+            throw new InvalidInputException(
+                "INVALID_SCORE", $"A credit score is between {CreditPolicy.MinScore} and {CreditPolicy.MaxScore}.");
+        }
+
+        var outcome = CreditPolicy.Evaluate(command.Score, state.Amount, state.TermMonths, state.Applicant!.MonthlyIncome);
+        return [new CreditScoreRecorded(command.Score), outcome];
     }
 
     private static RuleViolationException InvalidState(LoanState state, string action) =>

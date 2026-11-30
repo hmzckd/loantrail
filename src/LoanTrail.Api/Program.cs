@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using LoanTrail.Api.Applications;
+using LoanTrail.Api.CreditChecks;
 using LoanTrail.Api.Database;
 using LoanTrail.Api.EventSourcing;
 using LoanTrail.Api.Http;
+using LoanTrail.Api.Notifications;
 using LoanTrail.Api.ReadModels;
 using LoanTrail.Api.Subscriptions;
 using Npgsql;
@@ -22,6 +24,15 @@ builder.Services.AddSingleton<LoanApplicationHandler>();
 
 builder.Services.AddSingleton<SubscriptionRunner>();
 builder.Services.AddSingleton<ISubscription, ApplicationSummaryProjection>();
+builder.Services.AddSingleton<ISubscription, CreditCheckReactor>();
+builder.Services.AddSingleton<ISubscription, NotificationReactor>();
+builder.Services.AddSingleton<ICreditBureau, HttpCreditBureau>();
+builder.Services.AddHttpClient(HttpCreditBureau.ClientName, client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["CreditBureau:BaseUrl"]
+        ?? throw new InvalidOperationException("CreditBureau:BaseUrl is missing."));
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
 if (builder.Configuration.GetValue("Subscriptions:Enabled", defaultValue: true))
 {
     builder.Services.AddHostedService<SubscriptionHost>();
