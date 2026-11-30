@@ -1,15 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
+using LoanTrail.Api.Tests.Infrastructure;
 
 namespace LoanTrail.Api.Tests;
 
-public sealed class HealthTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HealthTests(LoanTrailApp app) : IClassFixture<LoanTrailApp>
 {
     [Fact]
-    public async Task Health_returns_ok()
+    public async Task Health_returns_ok_when_the_database_answers()
     {
-        using var client = factory.CreateClient();
+        using var client = app.CreateClient();
 
         var response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
 
