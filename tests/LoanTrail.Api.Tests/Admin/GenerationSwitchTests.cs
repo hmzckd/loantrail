@@ -15,7 +15,8 @@ public sealed class GenerationSwitchTests(LoanTrailAppWithoutSubscriptions app)
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private GenerationalProjection Projection => app.Services.GetRequiredService<GenerationalProjection>();
+    private GenerationalProjection Projection =>
+        app.Services.GetServices<GenerationalProjection>().Single(p => p.Name == "application-summaries");
 
     private ProjectionGenerations Generations => app.Services.GetRequiredService<ProjectionGenerations>();
 
@@ -33,8 +34,8 @@ public sealed class GenerationSwitchTests(LoanTrailAppWithoutSubscriptions app)
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("REBUILD_IN_PROGRESS", await again.ProblemCodeAsync());
         var statuses = await StatusesAsync();
-        Assert.Equal(0, statuses.Single(s => s.Generation == 1).EventsBehind);
-        Assert.Equal(2, statuses.Single(s => s.Generation == 2).EventsBehind);
+        Assert.Equal(0, statuses.Single(s => s.Subscription == "application-summaries/1").EventsBehind);
+        Assert.Equal(2, statuses.Single(s => s.Subscription == "application-summaries/2").EventsBehind);
 
         await CatchUpAsync(2);
         await client.StartAsync();
@@ -63,8 +64,8 @@ public sealed class GenerationSwitchTests(LoanTrailAppWithoutSubscriptions app)
                 await runner.ProcessNextBatchAsync(subscription, Ct);
                 return await StatusesAsync();
             },
-            s => s.Single(x => x.Generation == generation).EventsBehind == 0);
-        Assert.Equal(0, statuses.Single(x => x.Generation == generation).EventsBehind);
+            s => s.Single(x => x.Subscription == subscription.Name).EventsBehind == 0);
+        Assert.Equal(0, statuses.Single(x => x.Subscription == subscription.Name).EventsBehind);
     }
 
     private async Task<List<StatusBody>> StatusesAsync() =>

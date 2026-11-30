@@ -22,8 +22,14 @@ public sealed class SubscriptionHost(
 
     private async Task<int> ProcessGenerationsAsync(GenerationalProjection projection, CancellationToken ct)
     {
+        var live = await generations.LiveAsync(projection.Name, ct);
+        if (live.Count == 0)
+        {
+            live = [await generations.StartRebuildAsync(projection, ct)];
+        }
+
         var processed = 0;
-        foreach (var generation in await generations.LiveAsync(projection.Name, ct))
+        foreach (var generation in live)
         {
             processed += await runner.ProcessNextBatchAsync(projection.ForGeneration(generation.Number), ct);
             if (generation.IsBuilding)

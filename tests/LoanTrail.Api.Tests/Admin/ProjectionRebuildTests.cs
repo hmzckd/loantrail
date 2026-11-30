@@ -32,7 +32,7 @@ public sealed class ProjectionRebuildTests(LoanTrailApp app) : IClassFixture<Loa
             new RebuildBody("application-summaries", before + 1, "building"),
             await response.ReadAsync<RebuildBody>());
         var statuses = await Eventually.GetAsync(StatusesAsync, s => ActiveGeneration(s) == before + 1);
-        Assert.DoesNotContain(statuses, s => s.Generation == before);
+        Assert.DoesNotContain(statuses, s => IsSummaries(s) && s.Generation == before);
         var list = await ListAsync();
         Assert.Contains(list, r => r.Id == approved && r.Amount == 200_000m && r.Status == "Approved");
         Assert.Contains(list, r => r.Id == draft && r.Amount == 200_000m && r.Status == "Draft");
@@ -68,12 +68,16 @@ public sealed class ProjectionRebuildTests(LoanTrailApp app) : IClassFixture<Loa
         Assert.Equal(
             ["credit-check", "notifications"],
             statuses.Where(s => s.Kind == "reactor").Select(s => s.Subscription).Order());
-        var summaries = Assert.Single(statuses, s => s.Kind == "projection");
-        Assert.Equal(($"application-summaries/{summaries.Generation}", "active"), (summaries.Subscription, summaries.GenerationStatus));
+        Assert.Equal(
+            ["application-summaries", "decision-stats"],
+            statuses.Where(s => s.Kind == "projection").Select(s => s.Subscription.Split('/')[0]).Order());
+        Assert.All(statuses.Where(s => s.Kind == "projection"), s => Assert.Equal("active", s.GenerationStatus));
     }
 
     private static int ActiveGeneration(IEnumerable<StatusBody> statuses) =>
-        statuses.Single(s => s.Kind == "projection" && s.GenerationStatus == "active").Generation!.Value;
+        statuses.Single(s => IsSummaries(s) && s.GenerationStatus == "active").Generation!.Value;
+
+    private static bool IsSummaries(StatusBody status) => status.Subscription.StartsWith("application-summaries/");
 
     private async Task<List<StatusBody>> StatusesAsync() =>
         await client.GetFromJsonAsync<List<StatusBody>>("/api/admin/projections", ApiClient.Json, Ct) ?? [];

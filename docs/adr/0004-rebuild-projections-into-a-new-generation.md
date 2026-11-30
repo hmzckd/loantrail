@@ -18,6 +18,9 @@ minutes.
 - The subscription host feeds both generations. A building generation is switched on only when its checkpoint has
   reached the active generation's checkpoint. The switch is one transaction: `CREATE OR REPLACE VIEW` to the new
   table, drop the old table and its checkpoint, mark the new generation active.
+- A projection that has no generation yet (a new projection added to a running system) gets generation 1 as
+  `building` when the host starts. It is filled from the first event and switched on when a batch finds no more
+  events. Its endpoint answers `503` with `Retry-After` until then.
 - Only projections can be rebuilt. Reactors (`credit-check`, `notifications`) act on the outside world; replaying them
   would call the credit bureau and send e-mails again. A rebuild request for a reactor is refused with `409`.
 
@@ -25,9 +28,10 @@ minutes.
 - **Truncate and replay in place**: simplest, but the list is wrong for the whole replay.
 - **Build into a table, then rename tables**: works, but renames need locks on the table readers use, and readers
   would see "table does not exist" between two renames unless everything happens in one transaction.
-- **"Caught up" when a batch returns no events**: wrong when an open transaction holds back
-  `pg_snapshot_xmin` (ADR 0003). The new generation would look caught up while far behind. Comparing with the active
-  generation's checkpoint does not have that problem, because both generations are held back the same way.
+- **"Caught up" when a batch returns no events**: also correct, because `pg_snapshot_xmin` never moves backwards, so
+  an empty batch means every committed event has been read. It is used for the first generation of a new projection,
+  which has no active generation to compare with. When there is an active generation, comparing the two checkpoints
+  says the rule directly ("the new table has seen every event the old one has") and is easy to test.
 
 ## Consequences
 - The list keeps answering from the old generation during the whole rebuild, then moves to the new one at once.

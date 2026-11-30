@@ -76,6 +76,9 @@ X-Underwriter-Id: u-17
 ### List applications (from the projection)
 GET {{api}}/api/applications?status=Approved
 
+### Decisions per day (Istanbul days); without dates: the last seven days
+GET {{api}}/api/reports/decisions?from=2026-11-25&to=2026-12-01
+
 ### Every subscription, its checkpoint and how many events it is behind
 GET {{api}}/api/admin/projections
 

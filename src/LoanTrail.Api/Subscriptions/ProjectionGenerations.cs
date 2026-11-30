@@ -1,4 +1,5 @@
 using Dapper;
+using LoanTrail.Api.EventSourcing;
 using Npgsql;
 
 namespace LoanTrail.Api.Subscriptions;
@@ -12,7 +13,7 @@ public sealed record Generation(int Number, string Status)
 }
 
 public sealed class ProjectionGenerations(
-    NpgsqlDataSource dataSource, TimeProvider time, ILogger<ProjectionGenerations> logger)
+    NpgsqlDataSource dataSource, EventStore store, TimeProvider time, ILogger<ProjectionGenerations> logger)
 {
     public async Task<IReadOnlyList<Generation>> LiveAsync(string projection, CancellationToken ct)
     {
@@ -40,7 +41,7 @@ public sealed class ProjectionGenerations(
             throw new RebuildInProgressException(projection.Name);
         }
 
-        var next = new Generation(generations.Max(g => g.Number) + 1, Generation.Building);
+        var next = new Generation(generations.Select(g => g.Number).DefaultIfEmpty(0).Max() + 1, Generation.Building);
         await connection.ExecuteAsync(new CommandDefinition(
             projection.CreateTableSql(projection.TableOf(next.Number)), transaction: transaction, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
@@ -53,7 +54,7 @@ public sealed class ProjectionGenerations(
             cancellationToken: ct));
 
         await transaction.CommitAsync(ct);
-        logger.LogInformation("Rebuilding {Projection} into generation {Generation}", projection.Name, next.Number);
+        logger.LogInformation("Building generation {Generation} of {Projection} from the first event", next.Number, projection.Name);
         return next;
     }
 
@@ -63,36 +64,37 @@ public sealed class ProjectionGenerations(
         await using var transaction = await connection.BeginTransactionAsync(ct);
 
         var generations = await LockAsync(transaction, projection.Name, ct);
-        var active = generations.Single(g => g.Status == Generation.Active).Number;
         if (!generations.Any(g => g.Number == building && g.IsBuilding))
         {
             return false;
         }
 
-        var activeCheckpoint = await SubscriptionRunner.ReadCheckpointAsync(transaction, projection.SubscriptionOf(active), ct);
+        var active = generations.SingleOrDefault(g => g.Status == Generation.Active);
         var buildingCheckpoint = await SubscriptionRunner.ReadCheckpointAsync(transaction, projection.SubscriptionOf(building), ct);
-        if (buildingCheckpoint.IsBefore(activeCheckpoint))
+        var caughtUp = active is null
+            ? (await store.ReadAllAsync(transaction, buildingCheckpoint, 1, ct)).Count == 0
+            : !buildingCheckpoint.IsBefore(
+                await SubscriptionRunner.ReadCheckpointAsync(transaction, projection.SubscriptionOf(active.Number), ct));
+        if (!caughtUp)
         {
             return false;
         }
 
         await connection.ExecuteAsync(new CommandDefinition(
-            $"""
-            CREATE OR REPLACE VIEW read.{projection.View} AS SELECT * FROM read.{projection.TableOf(building)};
-            DROP TABLE read.{projection.TableOf(active)};
-            DELETE FROM read.checkpoints WHERE subscription = @OldSubscription;
-            DELETE FROM read.projection_generations WHERE projection = @Projection AND generation = @Active;
+            $"CREATE OR REPLACE VIEW read.{projection.View} AS SELECT * FROM read.{projection.TableOf(building)}",
+            transaction: transaction,
+            cancellationToken: ct));
+        if (active is not null)
+        {
+            await RetireAsync(transaction, projection, active.Number, ct);
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
             UPDATE read.projection_generations SET status = 'active', activated_at = @Now
-            WHERE projection = @Projection AND generation = @Building;
+            WHERE projection = @Projection AND generation = @Building
             """,
-            new
-            {
-                OldSubscription = projection.SubscriptionOf(active),
-                Projection = projection.Name,
-                Active = active,
-                Building = building,
-                Now = time.GetUtcNow(),
-            },
+            new { Projection = projection.Name, Building = building, Now = time.GetUtcNow() },
             transaction,
             cancellationToken: ct));
 
@@ -100,6 +102,18 @@ public sealed class ProjectionGenerations(
         logger.LogInformation("{Projection} now reads from generation {Generation}", projection.Name, building);
         return true;
     }
+
+    private static Task RetireAsync(
+        NpgsqlTransaction transaction, GenerationalProjection projection, int generation, CancellationToken ct) =>
+        transaction.Connection!.ExecuteAsync(new CommandDefinition(
+            $"""
+            DROP TABLE read.{projection.TableOf(generation)};
+            DELETE FROM read.checkpoints WHERE subscription = @Subscription;
+            DELETE FROM read.projection_generations WHERE projection = @Projection AND generation = @Generation;
+            """,
+            new { Subscription = projection.SubscriptionOf(generation), Projection = projection.Name, Generation = generation },
+            transaction,
+            cancellationToken: ct));
 
     private static async Task<List<Generation>> LockAsync(
         NpgsqlTransaction transaction, string projection, CancellationToken ct)

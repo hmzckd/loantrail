@@ -7,6 +7,7 @@ using LoanTrail.Api.EventSourcing;
 using LoanTrail.Api.Http;
 using LoanTrail.Api.Notifications;
 using LoanTrail.Api.ReadModels;
+using LoanTrail.Api.Reports;
 using LoanTrail.Api.Subscriptions;
 using Npgsql;
 using Scalar.AspNetCore;
@@ -27,6 +28,8 @@ builder.Services.AddSingleton<SubscriptionRunner>();
 builder.Services.AddSingleton<ProjectionGenerations>();
 builder.Services.AddSingleton<SubscriptionMonitor>();
 builder.Services.AddSingleton<GenerationalProjection, ApplicationSummaryProjection>();
+builder.Services.AddSingleton<DecisionStatsProjection>();
+builder.Services.AddSingleton<GenerationalProjection>(services => services.GetRequiredService<DecisionStatsProjection>());
 builder.Services.AddSingleton<ISubscription, CreditCheckReactor>();
 builder.Services.AddSingleton<ISubscription, NotificationReactor>();
 builder.Services.AddSingleton<ICreditBureau, HttpCreditBureau>();
@@ -76,6 +79,7 @@ app.MapGet("/health", async (NpgsqlDataSource database, CancellationToken ct) =>
 
 app.MapApplicationEndpoints();
 app.MapApplicationListEndpoints();
+app.MapDecisionReportEndpoints();
 app.MapAdminEndpoints();
 
 app.Run();

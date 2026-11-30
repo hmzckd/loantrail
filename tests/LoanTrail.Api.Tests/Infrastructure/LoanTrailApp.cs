@@ -17,7 +17,13 @@ public class LoanTrailApp(PostgresFixture postgres) : WebApplicationFactory<Prog
 
     protected virtual bool RunSubscriptions => true;
 
-    public async ValueTask InitializeAsync() => connectionString = await postgres.CreateMigratedDatabaseAsync();
+    public async ValueTask InitializeAsync()
+    {
+        connectionString = await postgres.CreateMigratedDatabaseAsync();
+        await SeedAsync(connectionString);
+    }
+
+    protected virtual Task SeedAsync(string databaseConnectionString) => Task.CompletedTask;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
