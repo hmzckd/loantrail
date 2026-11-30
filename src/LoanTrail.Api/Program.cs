@@ -3,6 +3,8 @@ using LoanTrail.Api.Applications;
 using LoanTrail.Api.Database;
 using LoanTrail.Api.EventSourcing;
 using LoanTrail.Api.Http;
+using LoanTrail.Api.ReadModels;
+using LoanTrail.Api.Subscriptions;
 using Npgsql;
 using Scalar.AspNetCore;
 
@@ -17,6 +19,13 @@ builder.Services.AddSingleton(LoanEventTypes.Register(new EventTypeRegistry()));
 builder.Services.AddSingleton<EventSerializer>();
 builder.Services.AddSingleton<EventStore>();
 builder.Services.AddSingleton<LoanApplicationHandler>();
+
+builder.Services.AddSingleton<SubscriptionRunner>();
+builder.Services.AddSingleton<ISubscription, ApplicationSummaryProjection>();
+if (builder.Configuration.GetValue("Subscriptions:Enabled", defaultValue: true))
+{
+    builder.Services.AddHostedService<SubscriptionHost>();
+}
 
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -52,5 +61,6 @@ app.MapGet("/health", async (NpgsqlDataSource database, CancellationToken ct) =>
 });
 
 app.MapApplicationEndpoints();
+app.MapApplicationListEndpoints();
 
 app.Run();

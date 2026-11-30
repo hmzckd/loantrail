@@ -23,6 +23,24 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
         return rows.Select(ToStoredEvent).ToList();
     }
 
+    public async Task<IReadOnlyList<StoredEvent>> ReadAllAsync(
+        NpgsqlTransaction transaction, long afterPosition, int limit, CancellationToken ct)
+    {
+        var rows = await transaction.Connection!.QueryAsync<EventRow>(new CommandDefinition(
+            """
+            SELECT position AS Position, stream_id AS StreamId, version AS Version, event_id AS EventId,
+                   event_type AS EventType, data::text AS Data, metadata::text AS Metadata, recorded_at AS RecordedAt
+            FROM events.events
+            WHERE position > @afterPosition
+            ORDER BY position
+            LIMIT @limit
+            """,
+            new { afterPosition, limit },
+            transaction,
+            cancellationToken: ct));
+        return rows.Select(ToStoredEvent).ToList();
+    }
+
     public async Task<int> AppendAsync(
         Guid streamId, int expectedVersion, IReadOnlyList<object> events, EventMetadata metadata, CancellationToken ct)
     {
