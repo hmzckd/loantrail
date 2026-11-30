@@ -1,6 +1,7 @@
 namespace LoanTrail.Api.EventSourcing;
 
 public sealed record StoredEvent(
+    long TransactionId,
     long Position,
     Guid StreamId,
     int Version,

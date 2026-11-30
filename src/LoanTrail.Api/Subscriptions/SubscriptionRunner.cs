@@ -25,37 +25,52 @@ public sealed class SubscriptionRunner(NpgsqlDataSource dataSource, EventStore s
             await subscription.HandleAsync(@event, transaction, ct);
         }
 
-        await MoveCheckpointAsync(transaction, subscription.Name, checkpoint, events[^1].Position, ct);
+        await MoveCheckpointAsync(transaction, subscription.Name, checkpoint, Checkpoint.After(events[^1]), ct);
         await transaction.CommitAsync(ct);
         return events.Count;
     }
 
-    public async Task<long> ReadCheckpointAsync(string subscription, CancellationToken ct)
+    public async Task<Checkpoint> ReadCheckpointAsync(string subscription, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         return await ReadCheckpointAsync(transaction, subscription, ct);
     }
 
-    private static Task<long> ReadCheckpointAsync(NpgsqlTransaction transaction, string subscription, CancellationToken ct) =>
-        transaction.Connection!.ExecuteScalarAsync<long>(new CommandDefinition(
-            "SELECT coalesce((SELECT position FROM read.checkpoints WHERE subscription = @subscription), 0)",
+    private static async Task<Checkpoint> ReadCheckpointAsync(
+        NpgsqlTransaction transaction, string subscription, CancellationToken ct) =>
+        await transaction.Connection!.QuerySingleOrDefaultAsync<Checkpoint>(new CommandDefinition(
+            """
+            SELECT transaction_id::text::bigint AS TransactionId, position AS Position
+            FROM read.checkpoints
+            WHERE subscription = @subscription
+            """,
             new { subscription },
             transaction,
-            cancellationToken: ct));
+            cancellationToken: ct))
+        ?? Checkpoint.Start;
 
     private async Task MoveCheckpointAsync(
-        NpgsqlTransaction transaction, string subscription, long from, long to, CancellationToken ct)
+        NpgsqlTransaction transaction, string subscription, Checkpoint from, Checkpoint to, CancellationToken ct)
     {
         var moved = await transaction.Connection!.ExecuteAsync(new CommandDefinition(
             """
-            INSERT INTO read.checkpoints (subscription, position, updated_at)
-            VALUES (@subscription, @to, @now)
+            INSERT INTO read.checkpoints (subscription, transaction_id, position, updated_at)
+            VALUES (@Subscription, @ToTransactionId::text::xid8, @ToPosition, @Now)
             ON CONFLICT (subscription) DO UPDATE
-                SET position = excluded.position, updated_at = excluded.updated_at
-                WHERE read.checkpoints.position = @from
+                SET transaction_id = excluded.transaction_id, position = excluded.position, updated_at = excluded.updated_at
+                WHERE (read.checkpoints.transaction_id, read.checkpoints.position)
+                    = (@FromTransactionId::text::xid8, @FromPosition)
             """,
-            new { subscription, from, to, now = time.GetUtcNow() },
+            new
+            {
+                Subscription = subscription,
+                ToTransactionId = to.TransactionId,
+                ToPosition = to.Position,
+                FromTransactionId = from.TransactionId,
+                FromPosition = from.Position,
+                Now = time.GetUtcNow(),
+            },
             transaction,
             cancellationToken: ct));
         if (moved == 0)
@@ -65,5 +80,5 @@ public sealed class SubscriptionRunner(NpgsqlDataSource dataSource, EventStore s
     }
 }
 
-public sealed class CheckpointMovedException(string subscription, long expectedPosition)
-    : Exception($"The checkpoint of {subscription} was moved away from {expectedPosition} by another runner.");
+public sealed class CheckpointMovedException(string subscription, Checkpoint expected)
+    : Exception($"The checkpoint of {subscription} was moved away from {expected} by another runner.");

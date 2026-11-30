@@ -12,7 +12,8 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         var rows = await connection.QueryAsync<EventRow>(new CommandDefinition(
             """
-            SELECT position AS Position, stream_id AS StreamId, version AS Version, event_id AS EventId,
+            SELECT transaction_id::text::bigint AS TransactionId, position AS Position,
+                   stream_id AS StreamId, version AS Version, event_id AS EventId,
                    event_type AS EventType, data::text AS Data, metadata::text AS Metadata, recorded_at AS RecordedAt
             FROM events.events
             WHERE stream_id = @streamId
@@ -24,18 +25,20 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
     }
 
     public async Task<IReadOnlyList<StoredEvent>> ReadAllAsync(
-        NpgsqlTransaction transaction, long afterPosition, int limit, CancellationToken ct)
+        NpgsqlTransaction transaction, Checkpoint after, int limit, CancellationToken ct)
     {
         var rows = await transaction.Connection!.QueryAsync<EventRow>(new CommandDefinition(
             """
-            SELECT position AS Position, stream_id AS StreamId, version AS Version, event_id AS EventId,
+            SELECT transaction_id::text::bigint AS TransactionId, position AS Position,
+                   stream_id AS StreamId, version AS Version, event_id AS EventId,
                    event_type AS EventType, data::text AS Data, metadata::text AS Metadata, recorded_at AS RecordedAt
             FROM events.events
-            WHERE position > @afterPosition
-            ORDER BY position
+            WHERE (transaction_id, position) > (@TransactionId::text::xid8, @Position)
+              AND transaction_id < pg_snapshot_xmin(pg_current_snapshot())
+            ORDER BY transaction_id, position
             LIMIT @limit
             """,
-            new { afterPosition, limit },
+            new { after.TransactionId, after.Position, limit },
             transaction,
             cancellationToken: ct));
         return rows.Select(ToStoredEvent).ToList();
@@ -106,6 +109,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
     }
 
     private StoredEvent ToStoredEvent(EventRow row) => new(
+        row.TransactionId,
         row.Position,
         row.StreamId,
         row.Version,
@@ -116,6 +120,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
         new DateTimeOffset(row.RecordedAt, TimeSpan.Zero));
 
     private sealed record EventRow(
+        long TransactionId,
         long Position,
         Guid StreamId,
         int Version,

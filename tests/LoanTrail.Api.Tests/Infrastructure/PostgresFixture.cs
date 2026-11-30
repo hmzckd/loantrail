@@ -6,7 +6,7 @@ using Testcontainers.PostgreSql;
 
 namespace LoanTrail.Api.Tests.Infrastructure;
 
-public sealed class PostgresFixture : IAsyncLifetime
+public abstract class PostgresServer : IAsyncLifetime
 {
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine").Build();
 
@@ -29,3 +29,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         return connectionString;
     }
 }
+
+public sealed class PostgresFixture : PostgresServer;
+
+public sealed class DedicatedPostgres : PostgresServer;

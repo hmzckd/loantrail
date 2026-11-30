@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace LoanTrail.Api.Tests.Subscriptions;
 
-public sealed class SubscriptionRunnerTests(PostgresFixture postgres) : IAsyncLifetime
+public sealed class SubscriptionRunnerTests(DedicatedPostgres postgres) : IClassFixture<DedicatedPostgres>, IAsyncLifetime
 {
     private static readonly EventMetadata Metadata = new("test", "correlation-1");
 
@@ -42,7 +42,7 @@ public sealed class SubscriptionRunnerTests(PostgresFixture postgres) : IAsyncLi
         Assert.Equal(3, first);
         Assert.Equal(0, second);
         Assert.Equal(["a", "b", "c"], await SeenTextsAsync());
-        Assert.Equal(3, await runner.ReadCheckpointAsync(subscription.Name, Ct));
+        Assert.Equal(3, (await runner.ReadCheckpointAsync(subscription.Name, Ct)).Position);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class SubscriptionRunnerTests(PostgresFixture postgres) : IAsyncLi
         await Assert.ThrowsAsync<InvalidOperationException>(() => runner.ProcessNextBatchAsync(subscription, Ct));
 
         Assert.Empty(await SeenTextsAsync());
-        Assert.Equal(0, await runner.ReadCheckpointAsync(subscription.Name, Ct));
+        Assert.Equal(Checkpoint.Start, await runner.ReadCheckpointAsync(subscription.Name, Ct));
     }
 
     [Fact]
@@ -85,7 +85,41 @@ public sealed class SubscriptionRunnerTests(PostgresFixture postgres) : IAsyncLi
         await Assert.ThrowsAsync<CheckpointMovedException>(() => runner.ProcessNextBatchAsync(subscription, Ct));
 
         Assert.Empty(await SeenTextsAsync());
-        Assert.Equal(2, await runner.ReadCheckpointAsync(subscription.Name, Ct));
+        Assert.Equal(2, (await runner.ReadCheckpointAsync(subscription.Name, Ct)).Position);
+    }
+
+    [Fact]
+    public async Task An_event_that_commits_after_a_later_position_is_still_handled()
+    {
+        var subscription = new RecordingSubscription();
+        await using var slowConnection = await dataSource.OpenConnectionAsync(Ct);
+        await using var slowTransaction = await slowConnection.BeginTransactionAsync(Ct);
+        await store.AppendAsync(slowTransaction, Guid.CreateVersion7(), 0, [new Noted("slow")], Metadata, Ct);
+        await AppendAsync("fast");
+
+        await runner.ProcessNextBatchAsync(subscription, Ct);
+        await slowTransaction.CommitAsync(Ct);
+        await runner.ProcessNextBatchAsync(subscription, Ct);
+
+        Assert.Equal(["slow", "fast"], await SeenTextsAsync());
+    }
+
+    [Fact]
+    public async Task An_open_transaction_holds_the_subscription_back_until_it_ends()
+    {
+        var subscription = new RecordingSubscription();
+        await using var openConnection = await dataSource.OpenConnectionAsync(Ct);
+        await using var openTransaction = await openConnection.BeginTransactionAsync(Ct);
+        await openConnection.ExecuteAsync("CREATE TEMP TABLE anything (id int)", transaction: openTransaction);
+        await openConnection.ExecuteAsync("INSERT INTO anything VALUES (1)", transaction: openTransaction);
+        await AppendAsync("waiting");
+
+        var whileOpen = await runner.ProcessNextBatchAsync(subscription, Ct);
+        await openTransaction.RollbackAsync(Ct);
+        var afterwards = await runner.ProcessNextBatchAsync(subscription, Ct);
+
+        Assert.Equal(0, whileOpen);
+        Assert.Equal(1, afterwards);
     }
 
     private async Task AppendAsync(params string[] texts)
