@@ -9,6 +9,8 @@ namespace LoanTrail.Api.Tests.Infrastructure;
 
 public class LoanTrailApp(PostgresFixture postgres) : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    public const string IndexKey = "vIqeT6BTUourgE9Vu/tkFtDaID4eW6QO8KUUTI2mrCI=";
+
     private string connectionString = "";
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
@@ -30,6 +32,7 @@ public class LoanTrailApp(PostgresFixture postgres) : WebApplicationFactory<Prog
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:LoanTrail", connectionString);
         builder.UseSetting("Subscriptions:Enabled", RunSubscriptions ? "true" : "false");
+        builder.UseSetting("Privacy:IndexKey", IndexKey);
         builder.ConfigureServices(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Time));

@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Dapper;
+using LoanTrail.Api.Privacy;
 using LoanTrail.Api.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -73,16 +75,25 @@ public sealed class EventSchemaTests(LoanTrailApp app) : IClassFixture<LoanTrail
     private async Task<StoredRow> StoredAsync(Guid id)
     {
         await using var connection = await DataSource.OpenConnectionAsync(Ct);
-        return await connection.QuerySingleAsync<StoredRow>(
+        var (schemaVersion, stored, key) = await connection.QuerySingleAsync<(int, string, byte[]?)>(
             """
-            SELECT schema_version AS SchemaVersion,
-                   data->'applicant'->>'fullName' AS FullName,
-                   data->'applicant'->>'firstName' AS FirstName,
-                   data->'applicant'->>'lastName' AS LastName
-            FROM events.events
-            WHERE stream_id = @id AND version = 1
+            SELECT e.schema_version, (e.data -> 'applicant')::text, k.key
+            FROM events.events e
+            LEFT JOIN privacy.data_keys k ON k.stream_id = e.stream_id
+            WHERE e.stream_id = @id AND e.version = 1
             """,
             new { id });
+        var applicant = JsonNode.Parse(stored)!;
+        if (applicant["protected"] is { } ciphertext)
+        {
+            applicant = JsonNode.Parse(PersonalDataCipher.Decrypt(key!, id, ciphertext.GetValue<string>()))!;
+        }
+
+        return new StoredRow(
+            schemaVersion,
+            applicant["fullName"]?.GetValue<string>(),
+            applicant["firstName"]?.GetValue<string>(),
+            applicant["lastName"]?.GetValue<string>());
     }
 
     private NpgsqlDataSource DataSource => app.Services.GetRequiredService<NpgsqlDataSource>();

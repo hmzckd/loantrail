@@ -21,7 +21,7 @@ public sealed class EventStoreTests(PostgresFixture postgres) : IAsyncLifetime
         var registry = new EventTypeRegistry()
             .Register<SomethingHappened>("SomethingHappened")
             .Register<SomethingElseHappened>("SomethingElseHappened");
-        store = new EventStore(dataSource, new EventSerializer(registry), time);
+        store = new EventStore(dataSource, new EventSerializer(registry), time, NoDataProtection.Instance);
     }
 
     public async ValueTask DisposeAsync() => await dataSource.DisposeAsync();

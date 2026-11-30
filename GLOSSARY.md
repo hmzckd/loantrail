@@ -54,3 +54,14 @@ The amount the bank agrees to lend. It is never more than the amount asked for, 
 **Monthly Installment**:
 The fixed amount the **Applicant** would pay every month for the **Approved Amount** over the term.
 _Avoid_: Payment
+
+## Privacy
+
+**Personal Data**:
+What identifies an **Applicant**: name, national identity number, e-mail address and monthly income. LoanTrail
+stores it only encrypted, with one key per **Loan Application**.
+
+**Erasure Request**:
+An **Applicant** asks, under KVKK, for their **Personal Data** to be erased. It applies to all their finished
+**Loan Applications** at once; their **Decisions** stay.
+_Avoid_: Deletion (nothing is deleted from the history, the key is)

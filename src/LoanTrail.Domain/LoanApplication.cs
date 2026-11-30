@@ -18,6 +18,7 @@ public static class LoanApplication
         RecordCreditScore record => RecordScore(record, state),
         ApproveApplication approve => Approve(approve, state),
         RejectApplication reject => Reject(reject, state),
+        ErasePersonalData => Erase(state),
         _ => throw new ArgumentOutOfRangeException(nameof(command), command.GetType().Name, "Unknown command."),
     };
 
@@ -51,6 +52,7 @@ public static class LoanApplication
             Status = ApplicationStatus.Rejected,
             Decision = new LoanDecision(rejected.DecidedBy, null, null, null, rejected.Reason),
         },
+        PersonalDataErased => state with { Applicant = null, PersonalDataErased = true },
         _ => throw new ArgumentOutOfRangeException(nameof(@event), @event.GetType().Name, "Unknown event."),
     };
 
@@ -213,6 +215,17 @@ public static class LoanApplication
         }
 
         return [new ApplicationRejected(command.Reason, Underwriter.Name(command.UnderwriterId))];
+    }
+
+    private static LoanEvent[] Erase(LoanState state)
+    {
+        if (state.IsOpen)
+        {
+            throw new RuleViolationException(
+                "APPLICATION_OPEN", "Personal data can only be erased once the application is decided or withdrawn.");
+        }
+
+        return state.PersonalDataErased ? [] : [new PersonalDataErased()];
     }
 
     private static RuleViolationException InvalidState(LoanState state, string action) =>

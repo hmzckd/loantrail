@@ -18,7 +18,8 @@ public sealed record LoanState(
     ImmutableDictionary<DocumentType, string> Documents,
     int? CreditScore = null,
     string? ReferralReason = null,
-    LoanDecision? Decision = null)
+    LoanDecision? Decision = null,
+    bool PersonalDataErased = false)
 {
     public static readonly LoanState Initial = new(
         Guid.Empty, ApplicationStatus.NotStarted, null, 0m, 0, ImmutableDictionary<DocumentType, string>.Empty);

@@ -16,3 +16,5 @@ public sealed record RecordCreditScore(int Score) : LoanCommand;
 public sealed record ApproveApplication(string UnderwriterId, decimal? ApprovedAmount) : LoanCommand;
 
 public sealed record RejectApplication(string UnderwriterId, string Reason) : LoanCommand;
+
+public sealed record ErasePersonalData : LoanCommand;

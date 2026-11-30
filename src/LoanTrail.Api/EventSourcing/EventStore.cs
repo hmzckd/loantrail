@@ -3,13 +3,24 @@ using Npgsql;
 
 namespace LoanTrail.Api.EventSourcing;
 
-public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer serializer, TimeProvider time)
+public sealed class EventStore(
+    NpgsqlDataSource dataSource, EventSerializer serializer, TimeProvider time, IEventDataProtector protector)
 {
     private const string StreamVersionUnique = "events_stream_version_unique";
 
     public async Task<IReadOnlyList<StoredEvent>> ReadStreamAsync(Guid streamId, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
+        return await ReadStreamAsync(connection, transaction: null, streamId, ct);
+    }
+
+    public Task<IReadOnlyList<StoredEvent>> ReadStreamAsync(
+        NpgsqlTransaction transaction, Guid streamId, CancellationToken ct) =>
+        ReadStreamAsync(transaction.Connection!, transaction, streamId, ct);
+
+    private async Task<IReadOnlyList<StoredEvent>> ReadStreamAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid streamId, CancellationToken ct)
+    {
         var rows = await connection.QueryAsync<EventRow>(new CommandDefinition(
             """
             SELECT transaction_id::text::bigint AS TransactionId, position AS Position,
@@ -20,8 +31,9 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
             ORDER BY version
             """,
             new { streamId },
+            transaction,
             cancellationToken: ct));
-        return rows.Select(ToStoredEvent).ToList();
+        return await ToStoredEventsAsync(connection, transaction, rows.ToList(), ct);
     }
 
     public async Task<IReadOnlyList<StoredEvent>> ReadAllAsync(
@@ -41,7 +53,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
             new { after.TransactionId, after.Position, limit },
             transaction,
             cancellationToken: ct));
-        return rows.Select(ToStoredEvent).ToList();
+        return await ToStoredEventsAsync(transaction.Connection!, transaction, rows.ToList(), ct);
     }
 
     public async Task<int> AppendAsync(
@@ -79,6 +91,8 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
         foreach (var @event in events)
         {
             version++;
+            var eventType = serializer.EventTypeOf(@event);
+            var data = await protector.ProtectAsync(transaction, streamId, eventType, serializer.SerializeData(@event), ct);
             try
             {
                 await connection.ExecuteAsync(new CommandDefinition(
@@ -93,9 +107,9 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
                         StreamId = streamId,
                         Version = version,
                         EventId = Guid.CreateVersion7(recordedAt),
-                        EventType = serializer.EventTypeOf(@event),
+                        EventType = eventType,
                         SchemaVersion = serializer.SchemaVersionOf(@event),
-                        Data = serializer.SerializeData(@event),
+                        Data = data,
                         Metadata = metadataJson,
                         RecordedAt = recordedAt,
                     },
@@ -111,16 +125,23 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
         return version;
     }
 
-    private StoredEvent ToStoredEvent(EventRow row) => new(
-        row.TransactionId,
-        row.Position,
-        row.StreamId,
-        row.Version,
-        row.EventId,
-        row.EventType,
-        serializer.DeserializeData(row.EventType, row.SchemaVersion, row.Data),
-        serializer.DeserializeMetadata(row.Metadata),
-        new DateTimeOffset(row.RecordedAt, TimeSpan.Zero));
+    private async Task<IReadOnlyList<StoredEvent>> ToStoredEventsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? transaction, IReadOnlyList<EventRow> rows, CancellationToken ct)
+    {
+        var data = await protector.UnprotectAsync(
+            connection, transaction, rows.Select(r => new EventPayload(r.StreamId, r.EventType, r.Data)).ToList(), ct);
+        return rows.Select((row, i) => new StoredEvent(
+                row.TransactionId,
+                row.Position,
+                row.StreamId,
+                row.Version,
+                row.EventId,
+                row.EventType,
+                serializer.DeserializeData(row.EventType, row.SchemaVersion, data[i]),
+                serializer.DeserializeMetadata(row.Metadata),
+                new DateTimeOffset(row.RecordedAt, TimeSpan.Zero)))
+            .ToList();
+    }
 
     private sealed record EventRow(
         long TransactionId,

@@ -6,6 +6,7 @@ using LoanTrail.Api.Database;
 using LoanTrail.Api.EventSourcing;
 using LoanTrail.Api.Http;
 using LoanTrail.Api.Notifications;
+using LoanTrail.Api.Privacy;
 using LoanTrail.Api.ReadModels;
 using LoanTrail.Api.Reports;
 using LoanTrail.Api.Subscriptions;
@@ -21,7 +22,11 @@ builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(LoanEventTypes.Register(new EventTypeRegistry()));
 builder.Services.AddSingleton<EventSerializer>();
+builder.Services.AddSingleton(NationalIdIndex.FromConfiguration(builder.Configuration));
+builder.Services.AddSingleton<IEventDataProtector, ApplicantDataProtector>();
 builder.Services.AddSingleton<EventStore>();
+builder.Services.AddSingleton<LegacyPersonalDataEncryption>();
+builder.Services.AddSingleton<PersonalDataEraser>();
 builder.Services.AddSingleton<LoanApplicationHandler>();
 
 builder.Services.AddSingleton<SubscriptionRunner>();
@@ -53,6 +58,7 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 DatabaseMigrator.Migrate(connectionString);
+await app.Services.GetRequiredService<LegacyPersonalDataEncryption>().RunAsync(CancellationToken.None);
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -81,5 +87,6 @@ app.MapApplicationEndpoints();
 app.MapApplicationListEndpoints();
 app.MapDecisionReportEndpoints();
 app.MapAdminEndpoints();
+app.MapPrivacyEndpoints();
 
 app.Run();

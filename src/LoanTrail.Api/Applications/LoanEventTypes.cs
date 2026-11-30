@@ -14,5 +14,6 @@ public static class LoanEventTypes
         .Register<CreditScoreRecorded>("CreditScoreRecorded")
         .Register<ApplicationReferred>("ApplicationReferred")
         .Register<ApplicationApproved>("ApplicationApproved")
-        .Register<ApplicationRejected>("ApplicationRejected");
+        .Register<ApplicationRejected>("ApplicationRejected")
+        .Register<PersonalDataErased>("PersonalDataErased");
 }

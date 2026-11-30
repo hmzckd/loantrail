@@ -21,7 +21,8 @@ public sealed class SubscriptionRunnerTests(DedicatedPostgres postgres) : IClass
     public async ValueTask InitializeAsync()
     {
         dataSource = NpgsqlDataSource.Create(await postgres.CreateMigratedDatabaseAsync());
-        store = new EventStore(dataSource, new EventSerializer(new EventTypeRegistry().Register<Noted>("Noted")), time);
+        store = new EventStore(
+            dataSource, new EventSerializer(new EventTypeRegistry().Register<Noted>("Noted")), time, NoDataProtection.Instance);
         runner = new SubscriptionRunner(dataSource, store, time);
         await using var command = dataSource.CreateCommand(
             "CREATE TABLE seen (event_id uuid PRIMARY KEY, position bigint NOT NULL, text text NOT NULL)");

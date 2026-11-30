@@ -34,6 +34,19 @@ public sealed class UpcasterTests
     }
 
     [Fact]
+    public void An_old_event_whose_applicant_was_erased_stays_without_an_applicant()
+    {
+        var registry = LoanEventTypes.Register(new EventTypeRegistry());
+        var erased = JsonNode.Parse(
+            """{"applicationId":"0193a000-0000-7000-8000-000000000001","applicant":null,"amount":200000,"termMonths":24}""")!
+            .AsObject();
+
+        var version2 = registry.UpcastToCurrent("ApplicationStarted", 1, erased);
+
+        Assert.Null(version2["applicant"]);
+    }
+
+    [Fact]
     public void An_event_from_a_newer_version_of_the_application_is_refused_instead_of_misread()
     {
         var registry = LoanEventTypes.Register(new EventTypeRegistry());

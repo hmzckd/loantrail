@@ -15,7 +15,8 @@ public sealed class LoanTrailAppWithPastDecisions(PostgresFixture postgres) : Lo
     {
         await using var dataSource = NpgsqlDataSource.Create(databaseConnectionString);
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 20, 9, 0, 0, TimeSpan.Zero));
-        var store = new EventStore(dataSource, new EventSerializer(LoanEventTypes.Register(new EventTypeRegistry())), clock);
+        var store = new EventStore(
+            dataSource, new EventSerializer(LoanEventTypes.Register(new EventTypeRegistry())), clock, NoDataProtection.Instance);
 
         await DecidedAsync(store, new CreditScoreRecorded(1774), new ApplicationApproved(200_000m, 0.0349m, 12_441.49m, "system"));
         await DecidedAsync(store, new CreditScoreRecorded(585), new ApplicationRejected("LOW_CREDIT_SCORE", "system"));

@@ -6,8 +6,11 @@ public static class LoanEventUpcasters
 {
     public static JsonObject SplitFullName(JsonObject applicationStarted)
     {
-        var applicant = applicationStarted["applicant"]?.AsObject()
-            ?? throw new InvalidOperationException("ApplicationStarted version 1 has no applicant.");
+        if (applicationStarted["applicant"] is not JsonObject applicant)
+        {
+            return applicationStarted;
+        }
+
         var (firstName, lastName) = SplitAtLastSpace(applicant["fullName"]?.GetValue<string>() ?? "");
 
         applicant.Remove("fullName");

@@ -85,3 +85,9 @@ GET {{api}}/api/admin/projections
 
 ### Rebuild the application list into a new generation (the old one keeps answering until the new one catches up)
 POST {{api}}/api/admin/projections/application-summaries/rebuild
+
+### Erase the personal data of every finished application of one applicant (KVKK); open ones stop the whole request
+POST {{api}}/api/privacy/erasure-requests
+Content-Type: application/json
+
+{ "nationalId": "10000000146" }

@@ -30,6 +30,8 @@ without any error.
 
 ## Consequences
 - Old events stay byte for byte as they were written. The split is visible only in what the application reads.
+  (Since ADR 0006 the applicant part of old `ApplicationStarted` events is encrypted once; inside the encryption it
+  keeps its version 1 shape.)
 - Splitting a name at the last space is a guess: "Ayşe Nur Yılmaz" could also be "Ayşe" and "Nur Yılmaz". The
   original `fullName` is still in the database if a better rule is needed later.
 - Upcasting costs a JSON parse and edit on every read of an old event, including every rebuild.

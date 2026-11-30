@@ -42,6 +42,7 @@ public sealed class ApplicationSummaryProjection : GenerationalProjection
             @event, table, status: null, transaction, ct, creditScore: recorded.Score),
         ApplicationApproved approved => UpdateAsync(
             @event, table, ApplicationStatus.Approved, transaction, ct, approvedAmount: approved.ApprovedAmount),
+        PersonalDataErased => EraseNameAsync(@event, table, transaction, ct),
         _ => UpdateAsync(@event, table, status: null, transaction, ct),
     };
 
@@ -56,7 +57,9 @@ public sealed class ApplicationSummaryProjection : GenerationalProjection
             new
             {
                 started.ApplicationId,
-                ApplicantName = $"{started.Applicant.FirstName} {started.Applicant.LastName}".Trim(),
+                ApplicantName = started.Applicant is { } applicant
+                    ? $"{applicant.FirstName} {applicant.LastName}".Trim()
+                    : null,
                 started.Amount,
                 started.TermMonths,
                 Status = nameof(ApplicationStatus.Draft),
@@ -93,6 +96,20 @@ public sealed class ApplicationSummaryProjection : GenerationalProjection
                 @event.RecordedAt,
                 @event.StreamId,
             },
+            transaction,
+            cancellationToken: ct));
+
+    private static Task EraseNameAsync(
+        StoredEvent @event, string table, NpgsqlTransaction transaction, CancellationToken ct) =>
+        transaction.Connection!.ExecuteAsync(new CommandDefinition(
+            $"""
+            UPDATE read.{table}
+            SET applicant_name = NULL,
+                version = @Version,
+                updated_at = @RecordedAt
+            WHERE application_id = @StreamId
+            """,
+            new { @event.Version, @event.RecordedAt, @event.StreamId },
             transaction,
             cancellationToken: ct));
 }
