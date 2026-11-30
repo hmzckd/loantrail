@@ -12,7 +12,8 @@ Content-Type: application/json
 X-Correlation-Id: demo-1
 
 {
-  "fullName": "Ayşe Yılmaz",
+  "firstName": "Ayşe",
+  "lastName": "Yılmaz",
   "nationalId": "12345678950",
   "email": "ayse@example.com",
   "monthlyIncome": 60000,

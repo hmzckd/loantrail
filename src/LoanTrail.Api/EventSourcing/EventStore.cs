@@ -14,7 +14,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
             """
             SELECT transaction_id::text::bigint AS TransactionId, position AS Position,
                    stream_id AS StreamId, version AS Version, event_id AS EventId,
-                   event_type AS EventType, data::text AS Data, metadata::text AS Metadata, recorded_at AS RecordedAt
+                   event_type AS EventType, schema_version AS SchemaVersion, data::text AS Data, metadata::text AS Metadata, recorded_at AS RecordedAt
             FROM events.events
             WHERE stream_id = @streamId
             ORDER BY version
@@ -31,7 +31,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
             """
             SELECT transaction_id::text::bigint AS TransactionId, position AS Position,
                    stream_id AS StreamId, version AS Version, event_id AS EventId,
-                   event_type AS EventType, data::text AS Data, metadata::text AS Metadata, recorded_at AS RecordedAt
+                   event_type AS EventType, schema_version AS SchemaVersion, data::text AS Data, metadata::text AS Metadata, recorded_at AS RecordedAt
             FROM events.events
             WHERE (transaction_id, position) > (@TransactionId::text::xid8, @Position)
               AND transaction_id < pg_snapshot_xmin(pg_current_snapshot())
@@ -83,8 +83,10 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
             {
                 await connection.ExecuteAsync(new CommandDefinition(
                     """
-                    INSERT INTO events.events (stream_id, version, event_id, event_type, data, metadata, recorded_at)
-                    VALUES (@StreamId, @Version, @EventId, @EventType, @Data::jsonb, @Metadata::jsonb, @RecordedAt)
+                    INSERT INTO events.events
+                        (stream_id, version, event_id, event_type, schema_version, data, metadata, recorded_at)
+                    VALUES
+                        (@StreamId, @Version, @EventId, @EventType, @SchemaVersion, @Data::jsonb, @Metadata::jsonb, @RecordedAt)
                     """,
                     new
                     {
@@ -92,6 +94,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
                         Version = version,
                         EventId = Guid.CreateVersion7(recordedAt),
                         EventType = serializer.EventTypeOf(@event),
+                        SchemaVersion = serializer.SchemaVersionOf(@event),
                         Data = serializer.SerializeData(@event),
                         Metadata = metadataJson,
                         RecordedAt = recordedAt,
@@ -115,7 +118,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
         row.Version,
         row.EventId,
         row.EventType,
-        serializer.DeserializeData(row.EventType, row.Data),
+        serializer.DeserializeData(row.EventType, row.SchemaVersion, row.Data),
         serializer.DeserializeMetadata(row.Metadata),
         new DateTimeOffset(row.RecordedAt, TimeSpan.Zero));
 
@@ -126,6 +129,7 @@ public sealed class EventStore(NpgsqlDataSource dataSource, EventSerializer seri
         int Version,
         Guid EventId,
         string EventType,
+        int SchemaVersion,
         string Data,
         string Metadata,
         DateTime RecordedAt);

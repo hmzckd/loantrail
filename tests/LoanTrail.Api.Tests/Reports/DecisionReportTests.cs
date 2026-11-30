@@ -31,7 +31,7 @@ public sealed class LoanTrailAppWithPastDecisions(PostgresFixture postgres) : Lo
     private static async Task DecidedAsync(EventStore store, params LoanEvent[] decision)
     {
         var id = Guid.CreateVersion7();
-        var applicant = new Applicant("Geçmiş Başvuru", "12345678950", "gecmis@example.com", 60_000m);
+        var applicant = new Applicant("Geçmiş", "Başvuru", "12345678950", "gecmis@example.com", 60_000m);
         LoanEvent[] history =
         [
             new ApplicationStarted(id, applicant, 200_000m, 24),

@@ -30,7 +30,7 @@ public static class ApplicationEndpoints
     {
         var applicationId = Guid.CreateVersion7();
         var applicant = new Applicant(
-            request.FullName ?? "", request.NationalId ?? "", request.Email ?? "", request.MonthlyIncome);
+            request.FirstName ?? "", request.LastName ?? "", request.NationalId ?? "", request.Email ?? "", request.MonthlyIncome);
         var command = new StartApplication(applicationId, applicant, request.Amount, request.TermMonths);
 
         var snapshot = await handler.HandleAsync(applicationId, command, RequestMetadata.For(context, ApplicantActor), ct);

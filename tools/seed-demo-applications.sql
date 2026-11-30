@@ -1,8 +1,9 @@
-INSERT INTO events.events (stream_id, version, event_id, event_type, data, metadata, recorded_at)
+INSERT INTO events.events (stream_id, version, event_id, event_type, schema_version, data, metadata, recorded_at)
 SELECT id,
        1,
        gen_random_uuid(),
        'ApplicationStarted',
+       1,
        jsonb_build_object(
            'applicationId', id,
            'applicant', jsonb_build_object(

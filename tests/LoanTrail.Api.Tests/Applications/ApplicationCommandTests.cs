@@ -21,7 +21,7 @@ public sealed class ApplicationCommandTests(LoanTrailApp app) : IClassFixture<Lo
         Assert.Equal("\"1\"", response.Headers.ETag?.Tag);
         Assert.Equal("Draft", body.Status);
         Assert.Equal(200_000m, body.Amount);
-        Assert.Equal("Ayşe Yılmaz", body.Applicant?.FullName);
+        Assert.Equal(("Ayşe", "Yılmaz"), (body.Applicant?.FirstName, body.Applicant?.LastName));
         Assert.Equal(1, body.Version);
     }
 
@@ -88,7 +88,8 @@ public sealed class ApplicationCommandTests(LoanTrailApp app) : IClassFixture<Lo
     {
         var response = await client.PostJsonAsync("/api/applications", new
         {
-            fullName = "Ayşe Yılmaz",
+            firstName = "Ayşe",
+            lastName = "Yılmaz",
             nationalId = "12345678901",
             email = "ayse@example.com",
             monthlyIncome = 60_000m,

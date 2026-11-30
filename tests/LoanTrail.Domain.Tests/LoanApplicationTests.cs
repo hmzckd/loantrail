@@ -5,7 +5,7 @@ namespace LoanTrail.Domain.Tests;
 public sealed class LoanApplicationTests
 {
     private static readonly Guid ApplicationId = Guid.Parse("0193a000-0000-7000-8000-000000000001");
-    private static readonly Applicant Ayse = new("Ayşe Yılmaz", "10000000146", "ayse@example.com", 60_000m);
+    private static readonly Applicant Ayse = new("Ayşe", "Yılmaz", "10000000146", "ayse@example.com", 60_000m);
 
     private static readonly ApplicationStarted Started = new(ApplicationId, Ayse, 200_000m, 24);
     private static readonly DocumentAttached IdentityAttached = new(DocumentType.Identity, "kimlik.pdf");
@@ -65,12 +65,14 @@ public sealed class LoanApplicationTests
     }
 
     [Theory]
-    [InlineData("", "ayse@example.com", 60_000, "INVALID_NAME")]
-    [InlineData("Ayşe Yılmaz", "ayse.example.com", 60_000, "INVALID_EMAIL")]
-    [InlineData("Ayşe Yılmaz", "ayse@example.com", 0, "INVALID_INCOME")]
-    public void Missing_or_wrong_applicant_details_are_refused(string fullName, string email, decimal income, string code)
+    [InlineData("", "Yılmaz", "ayse@example.com", 60_000, "INVALID_NAME")]
+    [InlineData("Ayşe", " ", "ayse@example.com", 60_000, "INVALID_NAME")]
+    [InlineData("Ayşe", "Yılmaz", "ayse.example.com", 60_000, "INVALID_EMAIL")]
+    [InlineData("Ayşe", "Yılmaz", "ayse@example.com", 0, "INVALID_INCOME")]
+    public void Missing_or_wrong_applicant_details_are_refused(
+        string firstName, string lastName, string email, decimal income, string code)
     {
-        var applicant = Ayse with { FullName = fullName, Email = email, MonthlyIncome = income };
+        var applicant = Ayse with { FirstName = firstName, LastName = lastName, Email = email, MonthlyIncome = income };
 
         var error = Assert.Throws<InvalidInputException>(() =>
             Decide(new StartApplication(ApplicationId, applicant, 200_000m, 24)));

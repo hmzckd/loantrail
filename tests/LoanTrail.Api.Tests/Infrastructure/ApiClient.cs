@@ -15,7 +15,8 @@ public static class ApiClient
 
     public static readonly object Ayse = new
     {
-        fullName = "Ayşe Yılmaz",
+        firstName = "Ayşe",
+        lastName = "Yılmaz",
         nationalId = "10000000146",
         email = "ayse@example.com",
         monthlyIncome = 60_000m,
@@ -47,7 +48,8 @@ public static class ApiClient
 
     public static object Applicant(string nationalId, decimal monthlyIncome = 60_000m) => new
     {
-        fullName = "Ayşe Yılmaz",
+        firstName = "Ayşe",
+        lastName = "Yılmaz",
         nationalId,
         email = "ayse@example.com",
         monthlyIncome,
@@ -76,7 +78,8 @@ public static class ApiClient
     }
 }
 
-public sealed record ApplicantBody(string FullName, string NationalId, string Email, decimal MonthlyIncome);
+public sealed record ApplicantBody(
+    string FirstName, string LastName, string NationalId, string Email, decimal MonthlyIncome);
 
 public sealed record DocumentBody(string Type, string FileName);
 

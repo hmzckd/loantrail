@@ -6,7 +6,8 @@ namespace LoanTrail.Api.Applications;
 public static class LoanEventTypes
 {
     public static EventTypeRegistry Register(EventTypeRegistry registry) => registry
-        .Register<ApplicationStarted>("ApplicationStarted")
+        .Register<ApplicationStarted>("ApplicationStarted", schemaVersion: 2)
+        .Upcast("ApplicationStarted", fromVersion: 1, LoanEventUpcasters.SplitFullName)
         .Register<DocumentAttached>("DocumentAttached")
         .Register<ApplicationSubmitted>("ApplicationSubmitted")
         .Register<ApplicationWithdrawn>("ApplicationWithdrawn")

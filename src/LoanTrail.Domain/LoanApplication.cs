@@ -79,9 +79,11 @@ public static class LoanApplication
 
     private static void Validate(Applicant applicant)
     {
-        if (string.IsNullOrWhiteSpace(applicant.FullName) || applicant.FullName.Length > 200)
+        if (string.IsNullOrWhiteSpace(applicant.FirstName) || applicant.FirstName.Length > 100
+            || string.IsNullOrWhiteSpace(applicant.LastName) || applicant.LastName.Length > 100)
         {
-            throw new InvalidInputException("INVALID_NAME", "The full name is required and must be at most 200 characters.");
+            throw new InvalidInputException(
+                "INVALID_NAME", "The first name and the last name are required and at most 100 characters each.");
         }
 
         if (!NationalId.IsValid(applicant.NationalId))

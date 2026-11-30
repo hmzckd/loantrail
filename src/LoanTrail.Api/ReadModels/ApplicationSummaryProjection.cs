@@ -56,7 +56,7 @@ public sealed class ApplicationSummaryProjection : GenerationalProjection
             new
             {
                 started.ApplicationId,
-                ApplicantName = started.Applicant.FullName,
+                ApplicantName = $"{started.Applicant.FirstName} {started.Applicant.LastName}".Trim(),
                 started.Amount,
                 started.TermMonths,
                 Status = nameof(ApplicationStatus.Draft),

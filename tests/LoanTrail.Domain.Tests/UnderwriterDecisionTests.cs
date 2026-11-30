@@ -5,7 +5,7 @@ namespace LoanTrail.Domain.Tests;
 public sealed class UnderwriterDecisionTests
 {
     private static readonly Guid ApplicationId = Guid.Parse("0193a000-0000-7000-8000-000000000002");
-    private static readonly Applicant Ayse = new("Ayşe Yılmaz", "10000000146", "ayse@example.com", 60_000m);
+    private static readonly Applicant Ayse = new("Ayşe", "Yılmaz", "10000000146", "ayse@example.com", 60_000m);
 
     private static readonly LoanEvent[] InReview =
     [

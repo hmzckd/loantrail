@@ -3,7 +3,13 @@ using LoanTrail.Domain;
 namespace LoanTrail.Api.Applications;
 
 public sealed record StartApplicationRequest(
-    string? FullName, string? NationalId, string? Email, decimal MonthlyIncome, decimal Amount, int TermMonths);
+    string? FirstName,
+    string? LastName,
+    string? NationalId,
+    string? Email,
+    decimal MonthlyIncome,
+    decimal Amount,
+    int TermMonths);
 
 public sealed record AttachDocumentRequest(DocumentType Type, string? FileName);
 
@@ -13,7 +19,8 @@ public sealed record ApproveApplicationRequest(decimal? ApprovedAmount);
 
 public sealed record RejectApplicationRequest(string? Reason);
 
-public sealed record ApplicantResponse(string FullName, string NationalId, string Email, decimal MonthlyIncome);
+public sealed record ApplicantResponse(
+    string FirstName, string LastName, string NationalId, string Email, decimal MonthlyIncome);
 
 public sealed record DocumentResponse(DocumentType Type, string FileName);
 
@@ -40,7 +47,7 @@ public sealed record ApplicationResponse(
     {
         var state = snapshot.State;
         var applicant = state.Applicant is { } a
-            ? new ApplicantResponse(a.FullName, a.NationalId, a.Email, a.MonthlyIncome)
+            ? new ApplicantResponse(a.FirstName, a.LastName, a.NationalId, a.Email, a.MonthlyIncome)
             : null;
         var documents = state.Documents
             .OrderBy(d => d.Key)
